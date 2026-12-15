@@ -1,0 +1,16 @@
+node_modules/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.keystore
+*.jks
+*.pem
+*.p12
+.DS_Store
+# Se generan al compilar (npm run build:google, build:contacts, build:codes y build:pdf) o al abrir la app en Windows: no se suben
+www/google-login.bundle.js
+www/contacts.bundle.js
+www/cf-codes.bundle.js
+www/vendor/
