@@ -15,7 +15,7 @@ function env(){
   throw Error('Petición Sheets inesperada '+url);
  }}};
  root.window=root;
- vm.runInNewContext(fs.readFileSync('www/cf-google-data.js','utf8'),{window:root,console,URLSearchParams});
+ vm.runInNewContext(fs.readFileSync('www/cf-fiscal-calc.js','utf8')+'\n'+fs.readFileSync('www/cf-google-data.js','utf8'),{window:root,console,URLSearchParams});
  return {api:root.CFGoogleData,rows,account};
 }
 test('R10: carpetas y subcarpetas, archivos PDF, borrado reversible de metadatos sin borrar Drive',async()=>{
@@ -58,8 +58,8 @@ test('R10: factura emitida se archiva/restaura sin tocar registros fiscales ni l
 });
 test('R10: interfaz carga Documentos, Ajustes independientes, fotos abiertas y resguardo del tutorial',()=>{
  const h=fs.readFileSync('www/index.html','utf8'),wf=fs.readFileSync('.github/workflows/build-ios.yml','utf8');
- for(const val of ['id="documentsPage"','cfSettingsNavigator','cfSettingsShow','cfArchiveInvoiceBtn','cfShowArchivedIssued','cfInventoryCustomImageUrl','cfUseCustomImageUrl','cfFindInventoryPhotos','CFDocuments.open()','UI76-20261106-R32'])assert.ok(h.includes(val),val);
+ for(const val of ['id="documentsPage"','cfSettingsNavigator','cfSettingsShow','cfArchiveInvoiceBtn','cfShowArchivedIssued','cfInventoryCustomImageUrl','cfUseCustomImageUrl','cfFindInventoryPhotos','CFDocuments.open()','UI76-20261215-R33'])assert.ok(h.includes(val),val);
  assert.match(wf,/cf-documents\.js/);
- assert.match(wf,/ControlFiscal-R32-Desglose-Presupuestos-IPA/);
+ assert.match(wf,/ControlFiscal-R33-Fiscal-Presupuestos-IPA/);
  assert.doesNotMatch(h,/cf-google-test-gate|Google Sheets personal/);
 });

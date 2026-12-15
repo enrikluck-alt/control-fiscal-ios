@@ -1,6 +1,6 @@
 {
   "name": "control-fiscal-v76-google",
-  "version": "1.32.0",
+  "version": "1.33.0",
   "private": true,
   "scripts": {
     "cap:add:ios": "cap add ios",
@@ -12,7 +12,9 @@
     "cap:add:android": "cap add android",
     "cap:sync:android": "cap sync android",
     "configure:android": "node tools/configure-android-google.cjs",
-    "patch:android": "node tools/patch-android.cjs"
+    "patch:android": "node tools/patch-android.cjs",
+    "set:admin-uid": "node tools/set-admin-uid.cjs",
+    "bump:version": "node tools/bump-version.cjs"
   },
   "dependencies": {
     "@capacitor/core": "8.5.2",
@@ -34,6 +36,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "8.5.2",
-    "esbuild": "^0.25.0"
+    "esbuild": "0.25.12",
+    "jsdom": "29.1.1"
   }
 }

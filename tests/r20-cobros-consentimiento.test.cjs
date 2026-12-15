@@ -61,7 +61,7 @@ function googleHarness(){
   throw Error('Unexpected HTTP operation '+method+' '+url);
  }}};
  root.window=root;
- vm.runInNewContext(src('www/cf-google-data.js'),{window:root,URLSearchParams,console});
+ vm.runInNewContext(src('www/cf-fiscal-calc.js')+'\n'+src('www/cf-google-data.js'),{window:root,URLSearchParams,console});
  return {action:root.CFGoogleData.action,tab,setBook:id=>{acc={...acc,id}},store};
 }
 test('R20 factura sencilla mantiene su registro fiscal y estado de cobro auditable por separado',async()=>{

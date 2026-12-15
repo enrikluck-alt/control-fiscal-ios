@@ -16,7 +16,7 @@ function setup(){
   if(method==='PUT'){const idx=Number(hit[2].match(/^A(\d+)/)[1])-1;row[idx]=[...body.values[0]];return {ok:true};}
   throw new Error('Unexpected '+method+' '+url);
  }};
- vm.runInNewContext(fs.readFileSync('www/cf-google-data.js','utf8'),{window:root,console,URLSearchParams});
+ vm.runInNewContext(fs.readFileSync('www/cf-fiscal-calc.js','utf8')+'\n'+fs.readFileSync('www/cf-google-data.js','utf8'),{window:root,console,URLSearchParams});
  return {action:root.CFGoogleData.action,account,rows,dataRows};
 }
 test('R8: registrar la misma compra tras reintentar no duplica filas',async()=>{
@@ -64,5 +64,5 @@ test('R8: UI contiene tutorial, avisos, contactos, feedback y no muestra mensaje
  const check=['cfTutorialOverlay','startCFTutorial','cfSupportModal','cfSuccessFeedback','cfScheduleEventReminders','cfFindInventoryPhotos','cfInventoryTypeButtons','requestId:(cfRecordRequestId','key:removed._key','cfMaybeStartFirstTutorial'];
  for(const text of check)assert.ok(html.includes(text),'Falta '+text);
  assert.doesNotMatch(html,/<p>El registro se ha guardado en Google Sheets<\/p>/);
- assert.ok(html.includes('UI76-20261106-R32'));
+ assert.ok(html.includes('UI76-20261215-R33'));
 });

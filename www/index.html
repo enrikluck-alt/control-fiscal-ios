@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-cf-ui-build="UI76-20261106-R32">
+<html lang="es" data-cf-ui-build="UI76-20261215-R33">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -1821,6 +1821,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
       <div class="ivarow resultrow"><span id="resLabel">Resultado IVA</span><strong id="res">0,00 €</strong></div>
       <div id="resHint" class="reshint">IVA repercutido − IVA soportado</div>
     </div>
+    <button type="button" class="guideBtn cfR31Wide" onclick="CFR33.openQuarter()">📅 RESUMEN TRIMESTRAL · IVA (303) E IRPF (130)</button>
 
     <div class="counts">
       <div class="count">
@@ -2082,6 +2083,13 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
         </div>
       </div>
 
+      <div class="settingsGroup cfR33BackupBox" id="cfBackupGroup">
+        <div class="settingsTitle">💾 COPIA DE SEGURIDAD</div>
+        <p class="settingsHint">Descarga o comparte un archivo con tus compras, facturas, ingresos, presupuestos, clientes y demás datos de tus hojas de Google. Es solo una copia de lectura: la app no la restaura y no modifica nada. Contiene datos personales y fiscales, guárdala en un lugar seguro. No incluye contraseñas ni tokens de acceso.</p>
+        <button class="guideBtn" id="cfR33BackupBtn" type="button" onclick="CFR33.exportBackup()">💾 CREAR COPIA DE SEGURIDAD</button>
+        <div id="cfR33BackupStatus" class="msg" role="status" aria-live="polite"></div>
+      </div>
+
       <div class="settingsGroup" id="cfSupportGroup">
         <div class="settingsTitle">💬 SUGERENCIAS Y ERRORES</div>
         <p class="settingsHint">Envía sugerencias y errores a los desarrolladores a través del buzón privado de Google Cloud. No se envían tus compras, facturas ni tus hojas de cálculo.</p>
@@ -2097,7 +2105,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
       </div>
 
 
-<div id="cfV76BuildIdentity" class="settingsHint" style="text-align:center;font-size:10px;padding:10px 0 2px" aria-label="Versión instalada">Control Fiscal V76 · Interfaz original · UI76-20261106-R32</div>
+<div id="cfV76BuildIdentity" class="settingsHint" style="text-align:center;font-size:10px;padding:10px 0 2px" aria-label="Versión instalada">Control Fiscal V76 · Interfaz original · UI76-20261215-R33</div>
 
     </div>
   </div>
@@ -2320,6 +2328,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
 <script src="google-login.bundle.js"></script>
 <script src="cf-android-config.js"></script>
 <script src="cf-google-auth.js"></script>
+<script src="cf-fiscal-calc.js"></script>
 <script src="cf-google-data.js"></script>
 <script src="cf-google-upload.js"></script>
 <script src="cf-invoice-numbering.js"></script>
@@ -2342,7 +2351,7 @@ function clearUserLocalCaches(){
   cfDistributorDetails={};
   window.cfInvoiceNumberConfig=null;window.cfInvoiceBrandUrl='';
   ["cf_records","cf_clients","cf_inventory","cf_agenda","cf_pending_income","cf_stores","cf_providers","cf_store_list","cf_provider_list","cf_invoice_settings","cf_pending_records","cf_inventory_categories"].forEach(k=>localStorage.removeItem(k));
-  Object.keys(localStorage).filter(k=>k.startsWith('cf_pending_income:')).forEach(k=>localStorage.removeItem(k));
+  Object.keys(localStorage).filter(k=>k.startsWith('cf_pending_income:')||k.startsWith('cf_r33_')).forEach(k=>localStorage.removeItem(k));
   records=[];
   savedClients=[];
   inventoryItems=[];
@@ -3067,7 +3076,7 @@ function renderPendingIncomeList(){
   const arr=pendingIncomeRecords.slice().sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
   wrap.innerHTML=arr.length ? (window.cfR25AllIncomesShown?arr:arr.slice(0,8)).map(item=>{
     const benefit=Number(item.beneficio)||0;
-    return `<div class="pendingIncomeRow"><div><strong>${esc(item.persona)}</strong><span>${esc(item.servicio)} · ${dateText(item.fecha)}${item.proyecto?' · Proyecto: '+esc(item.proyecto):''}</span>${/^https:\/\/drive\.google\.com\//i.test(String(item.facturaUrl||''))?`<button type="button" class="cfR20SmallBtn" data-cf-doc-url="${esc(item.facturaUrl)}" onclick="event.stopPropagation();openCFDocumentViewer(this.dataset.cfDocUrl)">📄 Ver justificante</button>`:''}</div><div class="pendingIncomeNums"><span class="cfR20Bubble ${item.estadoCobro==='pendiente'?'isPending':item.estadoCobro==='pagada'?'isPaid':'isUnknown'}">${item.estadoCobro==='pendiente'?'🟠 Por cobrar':item.estadoCobro==='parcial'?'🟠 Pago parcial':item.estadoCobro==='pagada'?'✓ Pagado':'Cobro sin indicar'}</span><b>${euro(item.importePrevisto||item.cobrado)}</b><span class="${benefit<0?'negativeBenefit':''}">Beneficio real ${euro(benefit)}</span><span>Percibido ${euro(item.cobrado)} · Falta ${euro(Math.max(0,(Number(item.importePrevisto)||0)-(Number(item.cobrado)||0)))}${Number(item.cobrado)>Number(item.importePrevisto)?' · Excedente '+euro(Number(item.cobrado)-Number(item.importePrevisto)):''}</span><button type="button" class="cfR20SmallBtn" data-cf-pay-key="${esc(item.id)}" onclick="event.stopPropagation();openCFPayment('ingreso', this.dataset.cfPayKey)">💬 Cobro / avisar</button><button type="button" class="cfR20SmallBtn" data-cf-income-id="${esc(item.id)}" onclick="event.stopPropagation();openPendingIncomeForm(this.dataset.cfIncomeId)">✏️ Editar importes / fecha / justificante</button>${item.proyecto?`<button type="button" class="cfR20SmallBtn" data-cf-project="${esc(item.proyecto)}" onclick="event.stopPropagation();CFR21Materials.openForProject(this.dataset.cfProject)">🧾 Añadir facturas al proyecto</button>`:''}</div><button type="button" class="pendingIncomeDelete" onclick="deletePendingIncome('${esc(item.id)}')">×</button></div>`;
+    return `<div class="pendingIncomeRow"><div><strong>${esc(item.persona)}</strong><span>${esc(item.servicio)} · ${dateText(item.fecha)}${item.proyecto?' · Proyecto: '+esc(item.proyecto):''}</span>${/^https:\/\/drive\.google\.com\//i.test(String(item.facturaUrl||''))?`<button type="button" class="cfR20SmallBtn" data-cf-doc-url="${esc(item.facturaUrl)}" onclick="event.stopPropagation();openCFDocumentViewer(this.dataset.cfDocUrl)">📄 Ver justificante</button>`:''}</div><div class="pendingIncomeNums"><span class="cfR20Bubble ${item.estadoCobro==='pendiente'?'isPending':item.estadoCobro==='pagada'?'isPaid':'isUnknown'}">${item.estadoCobro==='pendiente'?'🟠 Por cobrar':item.estadoCobro==='parcial'?'🟠 Pago parcial':item.estadoCobro==='pagada'?'✓ Pagado':'Cobro sin indicar'}</span><b>${euro(item.importePrevisto||item.cobrado)}</b><span class="${benefit<0?'negativeBenefit':''}">Beneficio real ${euro(benefit)}</span>${(()=>{const m=window.CFFiscalCalc.incomeMargin(item);return m.base>0?`<span>Margen sin IVA ${euro(m.margin)} (${String(m.marginPct).replace('.',',')} %)</span>`:'';})()}<span>Percibido ${euro(item.cobrado)} · Falta ${euro(Math.max(0,(Number(item.importePrevisto)||0)-(Number(item.cobrado)||0)))}${Number(item.cobrado)>Number(item.importePrevisto)?' · Excedente '+euro(Number(item.cobrado)-Number(item.importePrevisto)):''}</span><button type="button" class="cfR20SmallBtn" data-cf-pay-key="${esc(item.id)}" onclick="event.stopPropagation();openCFPayment('ingreso', this.dataset.cfPayKey)">💬 Cobro / avisar</button><button type="button" class="cfR20SmallBtn" data-cf-income-id="${esc(item.id)}" onclick="event.stopPropagation();openPendingIncomeForm(this.dataset.cfIncomeId)">✏️ Editar importes / fecha / justificante</button>${item.proyecto?`<button type="button" class="cfR20SmallBtn" data-cf-project="${esc(item.proyecto)}" onclick="event.stopPropagation();CFR21Materials.openForProject(this.dataset.cfProject)">🧾 Añadir facturas al proyecto</button>`:''}</div><button type="button" class="pendingIncomeDelete" onclick="deletePendingIncome('${esc(item.id)}')">×</button></div>`;
   }).join("") : '<div class="pendingIncomeEmpty">No hay ingresos independientes registrados.</div>';
 }
 
@@ -3122,12 +3131,18 @@ function openPendingIncomeForm(recordId=''){
             <div class="field"><label>Mano de obra al cliente (€)</label><input id="cfR31IncomeLabor" class="input" type="number" min="0" step=".01" value="0" oninput="CFR31Budget.incomeChanged()"></div>
             <div class="field"><label>IVA del desglose (%)</label><input id="cfR32IncomeVAT" class="input" type="number" min="0" max="30" step="0.01" value="0" oninput="CFR31Budget.incomeChanged()"><small class="settingsHint">Inicialmente 0 % para no añadir impuestos por defecto. Selecciona el IVA aplicable cuando corresponda.</small></div>
           </div>
+          <div class="two">
+            <div class="field"><label>IVA de la mano de obra</label><select id="cfR33IncomeLaborVat" class="select" onchange="CFR31Budget.incomeChanged()">${window.CFR31Budget?window.CFR31Budget.vatOptionsHTML('Igual que el IVA general'):'<option value="">Igual que el IVA general</option>'}</select></div>
+            <div class="field"><label>Retención IRPF</label><select id="cfR33IncomeRet" class="select" onchange="CFR31Budget.incomeChanged()">${window.CFR31Budget?window.CFR31Budget.retentionOptionsHTML():'<option value="0">Sin retención</option>'}</select></div>
+          </div>
           <div class="cfR32InvoiceTotals" aria-live="polite">
             <div><span>Materiales al cliente</span><strong id="cfR32SaleMaterials">0,00 €</strong></div>
             <div><span>Mano de obra</span><strong id="cfR32LaborValue">0,00 €</strong></div>
             <div><span>Base</span><strong id="cfR32BaseValue">0,00 €</strong></div>
             <div><span>IVA</span><strong id="cfR32VATValue">0,00 €</strong></div>
+            <div id="cfR33RetentionRow" hidden><span>Retención IRPF</span><strong id="cfR33RetentionValue">0,00 €</strong></div>
             <div class="cfR32GrandTotal"><span>TOTAL DEL SERVICIO</span><strong id="cfR32TotalValue">0,00 €</strong></div>
+            <div><span>Margen sin IVA (venta − coste)</span><strong id="cfR33MarginValue">0,00 € · 0 %</strong></div>
           </div>
           <p class="settingsHint" id="cfR31IncomeBreakdown">Añade materiales y/o mano de obra para calcular el importe. Los costes internos nunca aparecen en el presupuesto para el cliente.</p>
           <button type="button" class="guideBtn cfR31Wide" onclick="CFR31Budget.shareIncomeQuote()">📄 GENERAR / COMPARTIR PRESUPUESTO PDF SIN GUARDAR</button>
@@ -3177,8 +3192,12 @@ function recalcPendingIncome(source='amount'){
   if($('cfR32BaseValue'))$('cfR32BaseValue').textContent=euro(details.base);
   if($('cfR32VATValue'))$('cfR32VATValue').textContent=euro(details.iva);
   if($('cfR32TotalValue'))$('cfR32TotalValue').textContent=euro(details.total);
+  // R33: retención de IRPF y margen sin IVA.
+  if($('cfR33RetentionRow'))$('cfR33RetentionRow').hidden=!(details.retention>0);
+  if($('cfR33RetentionValue'))$('cfR33RetentionValue').textContent='−'+euro(details.retention);
+  if($('cfR33MarginValue')){const margin=Math.round((details.base-details.realCost)*100)/100,pct=details.base>0?Math.round(margin/details.base*1000)/10:0;$('cfR33MarginValue').textContent=euro(margin)+' · '+String(pct).replace('.',',')+' %';}
   const stateField=$('pendingPaymentState'),part=$('pendingPaidPart');
-  if(!stateField||!part)return {material,charged,actuallyCollected:0,benefit:-material,vatPct:details.vat};
+  if(!stateField||!part)return {material,charged,actuallyCollected:0,benefit:-material,vatPct:details.generalVat};
   let collected=Number(part.value)||0;
   if(source==='state'){
     if(stateField.value==='pendiente')collected=0;
@@ -3189,14 +3208,15 @@ function recalcPendingIncome(source='amount'){
   if(source==='state')part.value=String(collected);
   const state=collected<=0?'pendiente':charged>0&&collected>=charged?'pagada':'parcial';
   stateField.value=state;
-  const actuallyCollected=collected,benefit=actuallyCollected-material;
+  // R33: el beneficio no incluye el IVA cobrado y suma la retención (anticipo de tu IRPF).
+  const actuallyCollected=collected,benefit=window.CFFiscalCalc.profitFrom({iva:details.iva,retention:details.retention||0,cost:material,total:charged},collected);
   if($('pendingMaterialValue'))$('pendingMaterialValue').textContent=euro(material);
   if($('pendingChargedValue'))$('pendingChargedValue').textContent=euro(actuallyCollected);
   if($('pendingDueValue'))$('pendingDueValue').textContent=euro(Math.max(0,charged-actuallyCollected));
   if($('cfR31IncomeExcess'))$('cfR31IncomeExcess').textContent=euro(Math.max(0,actuallyCollected-charged));
   const b=$('pendingBenefitValue');
   if(b){b.textContent=euro(benefit);b.parentElement.classList.toggle('negativeBenefit',benefit<0);}
-  return {material,charged,actuallyCollected,benefit,state,vatPct:details.vat};
+  return {material,charged,actuallyCollected,benefit,state,vatPct:details.generalVat};
 }
 async function savePendingIncome(){
   const msg=$("pendingIncomeMsg"), btn=$("pendingIncomeSaveBtn");
@@ -3220,7 +3240,7 @@ async function savePendingIncome(){
       facturaUrl=await window.CFGoogleUploads.upload(invoiceFile.name,invoiceFile.type,base64,window.CFGoogleAccount.active());
     }
     msg.textContent='Guardando ingreso en Google Sheets…';
-    const result=await callAction({accion:cfPendingEditingId?'editarIngresoIndependiente':'guardarIngresoPendiente',id:cfPendingEditingId,ingreso:JSON.stringify({id:cfPendingEditingId||'IP-'+Date.now()+'-'+Math.floor(Math.random()*10000),fecha,persona,servicio,material:calc.material,importePrevisto:calc.charged,cobrado:calc.actuallyCollected,beneficio:calc.benefit,estadoCobro:calc.state,correoCobro:String($('pendingEmail')?.value||'').trim(),telefonoCobro:window.CFR22?.normalizeContactPhone?.('income')||String($('pendingPhone')?.value||'').trim(),proyecto:String($('pendingProject')?.value||'').trim().slice(0,120),facturaUrl,materialesDetalle:window.CFR31Budget?.incomeTotals?.().lines||[],manoObra:window.CFR31Budget?.incomeTotals?.().labor||0,ivaPorcentaje:calc.vatPct,desgloseVersion:2,excedente:Math.max(0,calc.actuallyCollected-calc.charged)})});
+    const result=await callAction({accion:cfPendingEditingId?'editarIngresoIndependiente':'guardarIngresoPendiente',id:cfPendingEditingId,ingreso:JSON.stringify({id:cfPendingEditingId||'IP-'+Date.now()+'-'+Math.floor(Math.random()*10000),fecha,persona,servicio,material:calc.material,importePrevisto:calc.charged,cobrado:calc.actuallyCollected,beneficio:calc.benefit,estadoCobro:calc.state,correoCobro:String($('pendingEmail')?.value||'').trim(),telefonoCobro:window.CFR22?.normalizeContactPhone?.('income')||String($('pendingPhone')?.value||'').trim(),proyecto:String($('pendingProject')?.value||'').trim().slice(0,120),facturaUrl,materialesDetalle:window.CFR31Budget?.incomeTotals?.().lines||[],manoObra:window.CFR31Budget?.incomeTotals?.().labor||0,manoObraIva:window.CFR31Budget?.incomeTotals?.().laborVat??'',retencionPorcentaje:window.CFR31Budget?.incomeTotals?.().retentionPct||0,ivaPorcentaje:calc.vatPct,desgloseVersion:2,excedente:Math.max(0,calc.actuallyCollected-calc.charged)})});
     if(!result || result.ok!==true || !result.id){
       throw new Error("Google Sheets no ha confirmado el guardado. Comprueba los permisos de la cuenta.");
     }
@@ -3460,16 +3480,31 @@ async function saveSimpleClient(){
 let invoiceFormDraft=null;
 function captureInvoiceDraft(){
  if($('formHeader')?.dataset.tipo!=='FacturaCompleta'||!$('invoiceLines'))return;
- const ids=['invSavedClient','cfInvoiceClientSearch','invClientName','invClientTaxId','invClientAddress','invClientPostalCode','invClientCity','invClientProvince','invClientPhone','invClientEmail','invoiceIvaPct','invoiceDiscount','invoiceNotes','invReference','invoiceEmailCopy','invoiceManualNumber'];
+ const ids=['invSavedClient','cfInvoiceClientSearch','invClientName','invClientTaxId','invClientAddress','invClientPostalCode','invClientCity','invClientProvince','invClientPhone','invClientEmail','invoiceIvaPct','invoiceDiscount','invoiceRetention','invoiceMixedVat','invoiceNotes','invReference','invoiceEmailCopy','invoiceManualNumber'];
  const values={};for(const id of ids){const el=$(id);if(el)values[id]=el.type==='checkbox'?el.checked:el.value;}
- invoiceFormDraft={values,lines:Array.from(document.querySelectorAll('#invoiceLines .invoiceLine')).map(row=>({description:row.querySelector('.invoiceDesc')?.value||'',qty:row.querySelector('.invoiceQty')?.value||'1',price:row.querySelector('.invoicePrice')?.value||'0'})),requestId:invoiceRequestId};
+ invoiceFormDraft={values,lines:Array.from(document.querySelectorAll('#invoiceLines .invoiceLine')).map(row=>({description:row.querySelector('.invoiceDesc')?.value||'',qty:row.querySelector('.invoiceQty')?.value||'1',price:row.querySelector('.invoicePrice')?.value||'0',vat:row.querySelector('.invoiceLineVat')?.value||''})),requestId:invoiceRequestId};
 }
 function restoreInvoiceDraft(){
  if(!invoiceFormDraft)return;
  for(const [id,value] of Object.entries(invoiceFormDraft.values)){const el=$(id);if(el){if(el.type==='checkbox')el.checked=!!value;else el.value=value;}}
- const lines=invoiceFormDraft.lines;if(lines?.length){$('invoiceLines').innerHTML='';lines.forEach(x=>{addInvoiceLine();const row=$('invoiceLines').lastElementChild;row.querySelector('.invoiceDesc').value=x.description;row.querySelector('.invoiceQty').value=x.qty;row.querySelector('.invoicePrice').value=x.price;});}
+ const lines=invoiceFormDraft.lines;if(lines?.length){$('invoiceLines').innerHTML='';lines.forEach(x=>{addInvoiceLine();const row=$('invoiceLines').lastElementChild;row.querySelector('.invoiceDesc').value=x.description;row.querySelector('.invoiceQty').value=x.qty;row.querySelector('.invoicePrice').value=x.price;if(x.vat!==undefined&&row.querySelector('.invoiceLineVat')){const vatSelect=row.querySelector('.invoiceLineVat');if(window.CFR31Budget?.setSelect)window.CFR31Budget.setSelect(vatSelect,x.vat);else vatSelect.value=x.vat;}});}
+ // Un tipo que no está en la lista (p. ej. una retención del 12 %) se conserva en vez de perderse en silencio.
+ if(window.CFR31Budget?.setSelect&&invoiceFormDraft.values.invoiceRetention!==undefined)window.CFR31Budget.setSelect($('invoiceRetention'),invoiceFormDraft.values.invoiceRetention);
+ $('formBody')?.classList.toggle('cfR33MixedVat',!!$('invoiceMixedVat')?.checked);
  invoiceRequestId=invoiceFormDraft.requestId;recalcInvoice();
 }
+// R33: un presupuesto se convierte en borrador de factura SIN costes internos. El formulario se rellena
+// y NO se guarda ni se emite nada hasta que la persona revise y pulse el botón correspondiente.
+window.CFR33InvoicePrefill=function(data){
+  const lines=(data.lines||[]).map(x=>({description:x.description||'',qty:x.qty||'1',price:x.price||'0',vat:x.vat||''}));
+  const client=data.client||{};
+  const values={invClientName:client.nombre||'',invClientTaxId:client.cif||'',invClientAddress:client.direccion||'',invClientPostalCode:client.cp||'',invClientCity:client.ciudad||'',invClientProvince:client.provincia||'',invClientPhone:client.telefono||'',invClientEmail:client.email||'',invoiceIvaPct:String(Number(data.vat)||0),invoiceDiscount:String(Number(data.discount)||0),invoiceRetention:String(Number(data.retention)||0),invoiceMixedVat:!!data.mixed,invoiceNotes:data.notes||'',invReference:data.reference?('Presupuesto: '+data.reference):'Presupuesto',invoiceManualNumber:''};
+  invoiceFormDraft={values,lines:lines.length?lines:[{description:'',qty:'1',price:'0',vat:''}],requestId:null};
+  invoiceRequestId=null;
+  if($('formHeader'))$('formHeader').dataset.tipo='';
+  openInvoiceForm();
+  const note=$('invoiceMsg');if(note){note.className='msg ok';note.textContent='Factura preparada a partir del presupuesto. Revisa los datos fiscales del cliente y los importes: nada se ha guardado ni emitido todavía.';}
+};
 // Mantener los cambios al cambiar de pestaña, sin escribir datos sensibles en localStorage.
 document.addEventListener('input',e=>{if(e.target?.closest?.('#formBody .invoiceForm'))captureInvoiceDraft();},true);
 document.addEventListener('change',e=>{if(e.target?.closest?.('#formBody .invoiceForm'))captureInvoiceDraft();},true);
@@ -3527,12 +3562,15 @@ function openInvoiceForm(){
         <div class="field"><label>Presupuesto / referencia (opcional)</label><input id="invReference" class="input" maxlength="140" placeholder="Referencia del trabajo, pedido o proyecto"></div>
         <h3>🧾 CONCEPTOS</h3>
         <div class="invoiceHint">Introduce el precio unitario sin IVA. El IVA se calcula al final sobre la base total.</div>
+        <label class="cfR33InlineToggle"><input type="checkbox" id="invoiceMixedVat" onchange="toggleInvoiceMixedVat()"><span>Usar un tipo de IVA distinto en algunas líneas</span></label>
         <div class="invoiceLineHead"><span>Concepto</span><span>Cant.</span><span>Precio</span><span>Total</span><span></span></div>
         <div id="invoiceLines"></div>
         <button class="invoiceAdd" type="button" onclick="addInvoiceLine()">＋ AÑADIR CONCEPTO</button>
         <div class="invoiceTotals">
           <div class="invoiceTotalRow"><span>Base imponible</span><strong id="invoiceBase">0,00 €</strong></div>
           <div class="invoiceTotalRow"><span>IVA</span><strong id="invoiceIva">0,00 €</strong></div>
+          <div id="invoiceVatBreakdown" class="invoiceHint" hidden></div>
+          <div class="invoiceTotalRow" id="invoiceRetentionRow" hidden><span>Retención IRPF</span><strong id="invoiceRetentionValue">0,00 €</strong></div>
           <div class="invoiceTotalRow final"><span>TOTAL FACTURA</span><strong id="invoiceTotal">0,00 €</strong></div>
         </div>
       </div>
@@ -3542,6 +3580,7 @@ function openInvoiceForm(){
           <div class="field"><label>IVA %</label><select id="invoiceIvaPct" class="select" onchange="recalcInvoice()"><option value="21">21%</option><option value="10">10%</option><option value="4">4%</option><option value="0">0%</option></select></div>
           <div class="field"><label>Descuento % <span class="optional">(opcional)</span></label><input id="invoiceDiscount" class="input" type="number" min="0" max="100" step="0.01" value="0" oninput="recalcInvoice()"></div>
         </div>
+        <div class="field"><label>Retención IRPF <span class="optional">(opcional)</span></label><select id="invoiceRetention" class="select" onchange="recalcInvoice()">${window.CFR31Budget?window.CFR31Budget.retentionOptionsHTML():'<option value="0">Sin retención</option>'}</select><small class="settingsHint">Solo si el cliente es empresa o profesional y tu actividad lo exige. La retención se resta del total y no del IVA. Consúltalo con tu gestor.</small></div>
         <div class="field"><label>Observaciones <span class="optional">(opcional)</span></label><textarea id="invoiceNotes" class="input" style="height:80px;padding-top:10px;resize:vertical" placeholder="Forma de pago, referencia, presupuesto..."></textarea></div>
       </div>
 
@@ -3579,9 +3618,11 @@ function addInvoiceLine(){
     <input class="input invoiceQty" type="number" min="0.01" step="0.01" value="1" inputmode="decimal">
     <input class="input invoicePrice" type="number" min="0" step="0.01" value="0" inputmode="decimal">
     <div class="invoiceLineTotal">0,00 €</div>
-    <button class="invoiceRemove" type="button" title="Eliminar concepto">×</button>`;
+    <button class="invoiceRemove" type="button" title="Eliminar concepto">×</button>
+    <select class="select invoiceLineVat" aria-label="Tipo de IVA de esta línea"><option value="">IVA general</option><option value="21">IVA 21 %</option><option value="10">IVA 10 %</option><option value="4">IVA 4 %</option><option value="0">IVA 0 %</option></select>`;
   wrap.appendChild(row);
   row.querySelectorAll("input").forEach(i=>i.addEventListener("input",recalcInvoice));
+  row.querySelector(".invoiceLineVat").addEventListener("change",recalcInvoice);
   row.querySelector(".invoiceRemove").addEventListener("click",()=>{
     const rows=wrap.querySelectorAll(".invoiceLine");
     if(rows.length>1) row.remove(); else { row.querySelector(".invoiceDesc").value=""; row.querySelector(".invoiceQty").value="1"; row.querySelector(".invoicePrice").value="0"; }
@@ -3591,33 +3632,56 @@ function addInvoiceLine(){
 }
 
 function readInvoiceLines(){
-  return Array.from(document.querySelectorAll("#invoiceLines .invoiceLine")).map(row=>({
-    concepto:row.querySelector(".invoiceDesc")?.value.trim()||"",
-    cantidad:Number(row.querySelector(".invoiceQty")?.value)||0,
-    precio:Number(row.querySelector(".invoicePrice")?.value)||0
-  })).filter(x=>x.concepto || x.precio>0);
+  const mixed=!!$("invoiceMixedVat")?.checked;
+  return Array.from(document.querySelectorAll("#invoiceLines .invoiceLine")).map(row=>{
+    const item={
+      concepto:row.querySelector(".invoiceDesc")?.value.trim()||"",
+      // Cantidad y precio a céntimos: lo que se ve en el PDF multiplicado cuadra con el total de la línea.
+      cantidad:window.CFFiscalCalc.round2(Number(row.querySelector(".invoiceQty")?.value)||0),
+      precio:window.CFFiscalCalc.round2(Number(row.querySelector(".invoicePrice")?.value)||0)
+    };
+    const vat=mixed?row.querySelector(".invoiceLineVat")?.value:'';
+    if(vat!==''&&vat!==undefined)item.iva=Number(vat)||0;
+    return item;
+  }).filter(x=>x.concepto || x.precio>0);
+}
+function toggleInvoiceMixedVat(){
+  const on=!!$("invoiceMixedVat")?.checked;
+  $("formBody")?.classList.toggle("cfR33MixedVat",on);
+  recalcInvoice();
 }
 
 function recalcInvoice(){
+  // R33: la misma fórmula que presupuestos, ingresos, PDF y validación de Google Sheets.
+  const FC=window.CFFiscalCalc;
+  const mixed=!!$("invoiceMixedVat")?.checked;
   const rows=Array.from(document.querySelectorAll("#invoiceLines .invoiceLine"));
-  let base=0;
-  rows.forEach(row=>{
-    const qty=Number(row.querySelector(".invoiceQty")?.value)||0;
-    const price=Number(row.querySelector(".invoicePrice")?.value)||0;
-    const line=qty*price;
-    base+=line;
-    const out=row.querySelector(".invoiceLineTotal");
-    if(out)out.textContent=euro(line);
-  });
+  const positive=value=>Math.max(0,Number(value)||0);
+  const lines=rows.map(row=>({concepto:row.querySelector(".invoiceDesc")?.value||"",cantidad:positive(row.querySelector(".invoiceQty")?.value),precio:positive(row.querySelector(".invoicePrice")?.value),ivaPorcentaje:mixed?(row.querySelector(".invoiceLineVat")?.value??""):""}));
   const discount=Math.min(100,Math.max(0,Number($("invoiceDiscount")?.value)||0));
-  const baseConDescuento=base*(1-discount/100);
-  const ivaPct=Number($("invoiceIvaPct")?.value)||0;
-  const iva=baseConDescuento*ivaPct/100;
-  const total=baseConDescuento+iva;
-  if($("invoiceBase"))$("invoiceBase").textContent=euro(baseConDescuento);
-  if($("invoiceIva"))$("invoiceIva").textContent=euro(iva);
-  if($("invoiceTotal"))$("invoiceTotal").textContent=euro(total);
-  return {base:baseConDescuento,iva,total,ivaPct,discount};
+  const note=$("invoiceMsg");
+  let c;
+  try{c=FC.compute({lines,vat:positive($("invoiceIvaPct")?.value),retention:positive($("invoiceRetention")?.value),discount},{requireNames:false,maxLines:500});}
+  catch(e){
+    // Una cantidad o un tipo fuera de rango no debe romper el formulario: se avisa y no se permite guardar ni emitir.
+    const text=(e&&e.message)||"Revisa los importes de la factura.";
+    rows.forEach(row=>{const out=row.querySelector(".invoiceLineTotal");if(out)out.textContent="—";});
+    ["invoiceBase","invoiceIva","invoiceTotal"].forEach(id=>{if($(id))$(id).textContent="—";});
+    if($("invoiceVatBreakdown"))$("invoiceVatBreakdown").hidden=true;
+    if($("invoiceRetentionRow"))$("invoiceRetentionRow").hidden=true;
+    if(note){note.className="msg err";note.textContent=text;note.dataset.cfCalcError="1";}
+    return {base:0,iva:0,total:0,ivaPct:0,discount,retention:0,retentionPct:0,vatGroups:[],mixed:false,error:text};
+  }
+  if(note&&note.dataset.cfCalcError){note.className="msg";note.textContent="";delete note.dataset.cfCalcError;}
+  rows.forEach((row,index)=>{const out=row.querySelector(".invoiceLineTotal");if(out)out.textContent=euro(c.detail[index].total);});
+  if($("invoiceBase"))$("invoiceBase").textContent=euro(c.base);
+  if($("invoiceIva"))$("invoiceIva").textContent=euro(c.iva);
+  if($("invoiceTotal"))$("invoiceTotal").textContent=euro(c.total);
+  const breakdown=$("invoiceVatBreakdown");
+  if(breakdown){breakdown.hidden=!c.mixedVat;breakdown.textContent=c.mixedVat?c.vatGroups.map(g=>"IVA "+g.tipo+" % sobre "+euro(g.base)+": "+euro(g.cuota)).join(" · "):"";}
+  const retentionRow=$("invoiceRetentionRow");
+  if(retentionRow){retentionRow.hidden=!(c.retention>0);if($("invoiceRetentionValue"))$("invoiceRetentionValue").textContent="−"+euro(c.retention);}
+  return {base:c.base,iva:c.iva,total:c.total,ivaPct:c.vat,discount,retention:c.retention,retentionPct:c.retentionPct,vatGroups:c.vatGroups,mixed:c.mixedVat};
 }
 
 let invoiceRequestId = null;
@@ -3637,6 +3701,7 @@ async function saveInvoice(){
   };
   const lineas=readInvoiceLines();
   const calc=recalcInvoice();
+  if(calc.error){ msg.className="msg err"; msg.textContent=calc.error; return; }
   if(!client.nombre || !client.cif){ msg.className="msg err"; msg.textContent="Indica al menos el nombre/empresa y el CIF/NIF del cliente."; return; }
   if(!lineas.length || calc.base<=0){ msg.className="msg err"; msg.textContent="Añade al menos un concepto con importe."; return; }
   if(lineas.some(x=>x.cantidad<=0 || x.precio<0)){ msg.className="msg err"; msg.textContent="Revisa las cantidades y precios de los conceptos."; return; }
@@ -3651,6 +3716,9 @@ async function saveInvoice(){
     ivaPorcentaje:calc.ivaPct,
     iva:+calc.iva.toFixed(2),
     total:+calc.total.toFixed(2),
+    retencionPorcentaje:calc.retentionPct,
+    retencion:+calc.retention.toFixed(2),
+    ...(calc.mixed?{ivaDesglose:calc.vatGroups.map(g=>({tipo:g.tipo,base:g.base,cuota:g.cuota}))}:{}),
     cliente:JSON.stringify(client),
     lineas:JSON.stringify(lineas),
     descuento:+calc.discount.toFixed(2),
@@ -3690,10 +3758,11 @@ async function saveInvoice(){
 function currentInvoicePayload(){
  const client={nombre:$('invClientName')?.value.trim()||'',cif:$('invClientTaxId')?.value.trim()||'',direccion:$('invClientAddress')?.value.trim()||'',cp:$('invClientPostalCode')?.value.trim()||'',ciudad:$('invClientCity')?.value.trim()||'',provincia:$('invClientProvince')?.value.trim()||'',telefono:$('invClientPhone')?.value.trim()||'',email:$('invClientEmail')?.value.trim()||''};
  const lines=readInvoiceLines(),calc=recalcInvoice();invoiceConfig=getInvoiceConfig();
+ if(calc.error)throw Error(calc.error);
  if(!client.nombre||!client.cif||!client.direccion||!client.cp||!client.ciudad||!client.provincia)throw Error('Completa nombre, CIF/NIF, domicilio, CP, ciudad y provincia del cliente.');
  if(!invoiceConfig.name||!invoiceConfig.taxId||!invoiceConfig.address||!invoiceConfig.postalCode||!invoiceConfig.city||!invoiceConfig.province)throw Error('Configura nombre, NIF/CIF y domicilio completo del emisor en Ajustes.');
  if(!lines.length||lines.some(x=>!x.concepto||x.cantidad<=0||x.precio<0)||calc.total<=0)throw Error('Revisa los conceptos, cantidades y precios de la factura.');
- return {accion:'emitirFactura',requestId:(invoiceRequestId||=(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random())),tercero:client.nombre,concepto:lines.map(x=>x.concepto).join(' · ').slice(0,500),base:+calc.base.toFixed(2),ivaPorcentaje:calc.ivaPct,iva:+calc.iva.toFixed(2),total:+calc.total.toFixed(2),cliente:JSON.stringify(client),lineas:JSON.stringify(lines),descuento:calc.discount,observaciones:$('invoiceNotes')?.value.trim()||'',referencia:$('invReference')?.value.trim()||'',emisor:JSON.stringify(invoiceConfig),estadoCobro:$('invoicePaidNow')?.checked?'pagada':'pendiente',numeroSolicitado:String($('invoiceManualNumber')?.value||'').trim()};
+ return {accion:'emitirFactura',requestId:(invoiceRequestId||=(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random())),tercero:client.nombre,concepto:lines.map(x=>x.concepto).join(' · ').slice(0,500),base:+calc.base.toFixed(2),ivaPorcentaje:calc.ivaPct,iva:+calc.iva.toFixed(2),total:+calc.total.toFixed(2),retencionPorcentaje:calc.retentionPct,retencion:+calc.retention.toFixed(2),...(calc.mixed?{ivaDesglose:calc.vatGroups.map(g=>({tipo:g.tipo,base:g.base,cuota:g.cuota}))}:{}),cliente:JSON.stringify(client),lineas:JSON.stringify(lines),descuento:calc.discount,observaciones:$('invoiceNotes')?.value.trim()||'',referencia:$('invReference')?.value.trim()||'',emisor:JSON.stringify(invoiceConfig),estadoCobro:$('invoicePaidNow')?.checked?'pagada':'pendiente',numeroSolicitado:String($('invoiceManualNumber')?.value||'').trim()};
 }
 async function emitInvoice(){
  const msg=$('invoiceMsg'),btn=$('invoiceIssueBtn');if(!btn||btn.disabled)return;
@@ -3709,6 +3778,8 @@ async function emitInvoice(){
  let issued;
  try{issued=await callAction(payload);}catch(e){msg.className='msg err';msg.textContent='No se ha confirmado la emisión: '+(e.message||e)+'. Antes de reintentar, consulta el libro para evitar duplicados.';btn.disabled=false;return;}
  lastSavedInvoiceForShare={numero:issued.numeroFactura,fecha:issued.fecha,emitida:true,payload,email:cfAccountEmail(),book:window.CFGoogleAccount.active()?.id||'',mailSent:false};
+ // R33: si la factura nace de un presupuesto guardado, éste pasa a «Facturado» (sin bloquear la emisión).
+ try{window.CFR31Budget?.afterInvoiceIssued?.(issued.numeroFactura,payload)?.catch?.(()=>{});}catch(_){}
  msg.className='msg ok';msg.textContent='Factura '+issued.numeroFactura+' registrada. Generando PDF…';
  // Una emisión registrada no se revierte si Google Drive o Gmail fallan.
  try{
@@ -4207,13 +4278,6 @@ async function cfDocumentPrint(){
 }
 function closeCFDocumentViewer(){const wait=$('cfR26ViewerLoading');if(wait)wait.hidden=true;window.CFPdfViewer?.close();const pdfPages=$('cfPdfPages');if(pdfPages){pdfPages.classList.add('hidden');pdfPages.style.width='100%';delete pdfPages.dataset.zoom;}const modal=$('cfDocumentViewer');if(modal)modal.classList.add('hidden');const frame=$('cfDocumentFrame');if(frame)frame.removeAttribute('src');const img=$('cfDocumentImage');if(img){img.removeAttribute('src');img.classList.add('hidden');}if(cfDocumentObjectUrl){URL.revokeObjectURL(cfDocumentObjectUrl);cfDocumentObjectUrl=null;}cfDocumentBlob=null;cfDocumentMime='';cfDocumentResetZoom();}
 function cfDocumentOpenExternal(){if(!/^https:\/\//i.test(cfDocumentOriginalLink)){showToastMessage('Enlace no admitido','Solo se pueden abrir enlaces HTTPS.');return;}if(!confirm('¿Abrir este documento en el navegador externo?'))return;window.CFBrowser?.open?.({url:cfDocumentOriginalLink}).catch(e=>showToastMessage('No se pudo abrir',e.message||String(e)));}
-
-const NATIVE_WRITE_ACTIONS=new Set([
-  "editar","eliminar","enviarFacturas","guardarTercero","eliminarTercero",
-  "guardarConfiguracion","crearFactura","guardarCliente","eliminarCliente",
-  "guardarInventario","eliminarInventario","guardarEvento","eliminarEvento",
-  "guardarIngresoPendiente","eliminarIngresoPendiente"
-]);
 
 function callAction(payload){
  return window.CFGoogleData.action(payload);
@@ -5672,7 +5736,7 @@ async function sendCFSupport(){
  if(status)status.textContent=(window.CFi18n?.t('Enviando sugerencia a los desarrolladores…')||'Enviando sugerencia a los desarrolladores…');
  try{
   if(!window.CFFeedback?.send)throw Error('No se ha cargado el sistema de sugerencias.');
-  const response=await window.CFFeedback.send({kind,message,allowReply:!!$('cfSupportReplyConsent')?.checked,appVersion:'UI76-20261106-R32'});
+  const response=await window.CFFeedback.send({kind,message,allowReply:!!$('cfSupportReplyConsent')?.checked,appVersion:'UI76-20261215-R33'});
   if(!response?.id)throw Error('Google Cloud no ha confirmado el envío.');
   if(status)status.textContent='✅ '+(window.CFi18n?.t('Sugerencia enviada a los desarrolladores.')||'Sugerencia enviada a los desarrolladores.');
   if($('cfSupportText'))$('cfSupportText').value='';
@@ -6330,6 +6394,8 @@ body.lightTheme .cfR25IndependentTotals strong{color:#111820}
 <script src="cf-r25-features.js"></script>
 <script src="cf-r26-features.js"></script>
 <link rel="stylesheet" href="cf-r31-budget.css">
+<link rel="stylesheet" href="cf-r33.css">
 <script src="cf-r31-budget.js"></script>
+<script src="cf-r33-features.js"></script>
 </body>
 </html>

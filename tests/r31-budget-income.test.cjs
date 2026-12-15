@@ -9,11 +9,11 @@ const backend=()=>{
   if(method==='GET')return {values:rows(m[1]).map(x=>x.slice())};
   if(url.includes(':append')){rows(m[1]).push(...body.values);return {updates:{updatedRows:1}};}
   throw Error('Unexpected HTTP '+method);
- }}};vm.runInNewContext(read('www/cf-google-data.js'),{window:root,URLSearchParams,console});
+ }}};vm.runInNewContext(read('www/cf-fiscal-calc.js')+'\n'+read('www/cf-google-data.js'),{window:root,URLSearchParams,console});
  return {action:root.CFGoogleData.action,rows,change:id=>acc={...acc,id}};
 };
 function budgetClient(){const document={querySelector:()=>null,getElementById:()=>null};const root={document,addEventListener:()=>{},getInvoiceConfig:()=>({name:'Empresa',taxId:'1234'})};
- vm.runInNewContext(read('www/cf-r31-budget.js'),{window:root,Intl,Date,Number,console});return root.CFR31Budget;}
+ vm.runInNewContext(read('www/cf-fiscal-calc.js')+'\n'+read('www/cf-r31-budget.js'),{window:root,Intl,Date,Number,console});return root.CFR31Budget;}
 test('R31 coste 50, venta 100, mano de obra 50 => total 150 con IVA 21% y sin revelar coste',()=>{
  const b=budgetClient(),lines=[{nombre:'Material X',cantidad:1,costeReal:50,precioCliente:100}];
  const x=b.calc(lines,50,21);assert.equal(x.realCost,50);assert.equal(x.base,150);assert.equal(x.iva,31.5);assert.equal(x.total,181.5);

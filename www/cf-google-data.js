@@ -148,24 +148,28 @@ function paymentAttach(item,states,kind='factura'){
   fechaCobro:known?.fechaCobro||''};
 }
 
+function fiscal(){if(!root.CFFiscalCalc)throw Error('No se ha cargado el módulo de cálculo fiscal.');return root.CFFiscalCalc;}
+// R33: la validación usa EXACTAMENTE la misma fórmula que la app (cf-fiscal-calc.js).
 function validateIncomeBreakdown(record){
+ const FC=fiscal();
  const raw=record.materialesDetalle??[];
  if(!Array.isArray(raw)||raw.length>70)throw Error('Máximo 70 materiales por ingreso.');
- const check=(x,label)=>{const n=Number(x);if(!Number.isFinite(n)||n<0||n>100000000)throw Error('Revisa '+label+'.');return Math.round(n*100)/100;};
- const lines=raw.map(v=>({nombre:String(v.nombre||'').trim().slice(0,160),cantidad:check(v.cantidad,'cantidad'),costeReal:check(v.costeReal,'coste real'),precioCliente:check(v.precioCliente,'precio al cliente')}));
- if(lines.some(v=>!v.nombre||!v.cantidad||v.cantidad>10000))throw Error('Cada material requiere un nombre y una cantidad válida.');
- const labor=check(record.manoObra??0,'mano de obra');
- const vat=check(record.ivaPorcentaje??0,'IVA');
- if(vat>30)throw Error('IVA fuera de rango.');
- if(Number(record.desgloseVersion)===2 && !lines.length && !labor)throw Error('Desglosa los materiales y/o la mano de obra antes de guardar.');
- if(lines.length||labor>0){
-  const internal=Math.round(lines.reduce((n,v)=>n+v.cantidad*v.costeReal,0)*100)/100;
-  const base=Math.round((lines.reduce((n,v)=>n+v.cantidad*v.precioCliente,0)+labor)*100)/100;
-  const tax=Math.round(base*vat)/100;
-  const sale=Math.round((base+tax)*100)/100;
-  if(Math.abs(internal-num(record.material))>.011||Math.abs(sale-num(record.importePrevisto))>.011)throw Error('El desglose no coincide con el coste interno ni con el total de venta e IVA.');
+ const c=FC.compute({lines:raw,labor:record.manoObra??0,laborVat:record.manoObraIva,vat:record.ivaPorcentaje??0,retention:record.retencionPorcentaje??0},{lineMessage:'Cada material requiere un nombre y una cantidad válida.'});
+ if(Number(record.desgloseVersion)===2 && !c.lines.length && !c.labor)throw Error('Desglosa los materiales y/o la mano de obra antes de guardar.');
+ if(c.hasBreakdown){
+  if(Math.abs(c.realCost-num(record.material))>.011||Math.abs(c.total-num(record.importePrevisto))>.011)throw Error('El desglose no coincide con el coste interno ni con el total de venta, IVA y retención.');
  }
- return {materialesDetalle:lines,manoObra:labor,ivaPorcentaje:vat};
+ const extra=FC.extras(c);
+ // Las claves ausentes se devuelven explícitas para que una edición no arrastre valores antiguos.
+ return {materialesDetalle:c.lines,manoObra:c.labor,ivaPorcentaje:c.generalVat,ivaDesglose:extra.ivaDesglose,retencionPorcentaje:extra.retencionPorcentaje??0,retencion:extra.retencion??0,manoObraIva:extra.manoObraIva};
+}
+// R33: comprueba que base, IVA, retención y total de una factura salen de sus propios conceptos.
+function invoiceMath(p,lines){
+ const FC=fiscal();
+ const c=FC.compute({lines:lines.map(x=>({nombre:x.concepto,cantidad:x.cantidad,precioCliente:x.precio,ivaPorcentaje:x.iva})),vat:p.ivaPorcentaje,retention:p.retencionPorcentaje,discount:p.descuento},{requireNames:false,maxLines:500});
+ if(Math.abs(c.base-num(p.base))>.02||Math.abs(c.iva-num(p.iva))>.02||Math.abs(c.total-num(p.total))>.02)
+  throw Error('Los importes de la factura no coinciden con sus conceptos, descuento, IVA y retención. Revisa el formulario antes de guardar.');
+ return {...FC.extras(c),totalBruto:c.totalBruto};
 }
 function verifyEmissionDoc(p){
  const issuer=parseJSON(p.emisor),client=parseJSON(p.cliente),lines=parseJSON(p.lineas,[]);
@@ -175,6 +179,8 @@ function verifyEmissionDoc(p){
  }
  if(!Array.isArray(lines)||!lines.length||lines.some(x=>!x.concepto||!(num(x.cantidad)>0)||num(x.precio)<0))throw Error('La factura requiere conceptos, cantidades y precios correctos.');
  if(!(num(p.total)>0))throw Error('La factura debe tener un importe positivo.');
+ // R33: los importes se comprueban antes de reservar ningún número de factura.
+ invoiceMath(p,lines);
  return {issuer,client,lines};
 }
 
@@ -208,9 +214,12 @@ async function action(p){
    // Google Sheets no ofrece un contador fiscal atómico entre distintos dispositivos.
    // En ningún caso inventamos una numeración fiscal correlativa.
    const numeroFactura='BOR-'+new Date().getFullYear()+'-'+ident('ID').replace(/^ID-/,'').replace(/-/g,'').slice(0,20);
+   const draftLines=parseJSON(p.lineas,[]);
+   const math=Array.isArray(draftLines)&&draftLines.length?invoiceMath(p,draftLines):{};
    const doc={id:ident('FAC'),fecha:now(),tipo:'Borrador',estado:'BORRADOR',requestId:key,numeroFactura,
     tercero:p.tercero||'',concepto:p.concepto||'',base:num(p.base),ivaPorcentaje:num(p.ivaPorcentaje),iva:num(p.iva),total:num(p.total),
-    cliente:parseJSON(p.cliente),lineas:parseJSON(p.lineas,[]),emisor:parseJSON(p.emisor),descuento:num(p.descuento),observaciones:p.observaciones||'',referencia:String(p.referencia||'').trim().slice(0,140)};
+    ...(math.ivaDesglose?{ivaDesglose:math.ivaDesglose}:{}),...(math.retencionPorcentaje?{retencionPorcentaje:math.retencionPorcentaje,retencion:math.retencion}:{}),
+    cliente:parseJSON(p.cliente),lineas:draftLines,emisor:parseJSON(p.emisor),descuento:num(p.descuento),observaciones:p.observaciones||'',referencia:String(p.referencia||'').trim().slice(0,140)};
    await upsert(s,'Facturas',doc);
    return {ok:true,numeroFactura,pdfGenerado:false,borrador:true,facturaEmitida:false};
   })();
@@ -257,10 +266,12 @@ async function action(p){
    const conflict=[...history,...already].find(x=>String(x.numeroFactura||'').toUpperCase()===candidate.toUpperCase());
    if(conflict)throw Error('El número '+candidate+' ya existe y está asignado a otra factura: '+String(conflict.tercero||'cliente no indicado').slice(0,80)+' ('+String(conflict.fecha||'sin fecha').slice(0,10)+'). No se ha emitido una factura duplicada.');
    if(manualIndex!==null&&manualIndex<nextIndex)throw Error('El número '+requested+' retrocede respecto a la siguiente numeración de la serie. No se pueden reutilizar posiciones de la secuencia.');
+   const math=invoiceMath(p,validation.lines);
    const doc={id:ident('ISS'),fecha:issuedAt,tipo:'Facturación',estado:'EMITIDA',requestId:key,numbering,
     numeroAsignado:candidate,sequenceIndex:selectedIndex,
     tercero:p.tercero||validation.client.nombre,concepto:p.concepto||'',
     base:num(p.base),ivaPorcentaje:num(p.ivaPorcentaje),iva:num(p.iva),total:num(p.total),
+    ...(math.ivaDesglose?{ivaDesglose:math.ivaDesglose}:{}),...(math.retencionPorcentaje?{retencionPorcentaje:math.retencionPorcentaje,retencion:math.retencion}:{}),
     cliente:validation.client,emisor:validation.issuer,lineas:validation.lines,descuento:num(p.descuento),observaciones:p.observaciones||'',referencia:String(p.referencia||'').trim().slice(0,140),estadoCobro:p.estadoCobro==='pagada'?'pagada':'pendiente'};
    const resp=await append(s,ISSUED_TAB,['CF_FACTURA_EMITIDA_1',key,JSON.stringify(doc)]);
    const matched=String(resp.updates?.updatedRange||'').match(/![A-Z]+(\d+)(?::|$)/);
@@ -278,36 +289,6 @@ async function action(p){
   inflightIssues.set(guard,issue);try{return await issue;}finally{inflightIssues.delete(guard);}
  }
  case 'listarFacturasEmitidas':return {ok:true,facturas:await issuedRecords(s)};
- case 'ocultarFacturaEmitida':case 'restaurarFacturaEmitida':{
-  const requestId=String(p.requestId||'');
-  if(!requestId)throw Error('No se puede identificar la factura.');
-  const invoice=(await issuedRecords(s)).find(x=>x.requestId===requestId);
-  if(!invoice)throw Error('Factura no encontrada en la cuenta actual.');
-  const hide=a==='ocultarFacturaEmitida';
-  if(!!invoice.archivada===hide)return {ok:true,repetido:true};
-  await append(s,ISSUED_ARCHIVE_TAB,['CF_ISSUED_ARCHIVE_1',requestId,hide?'ocultar':'restaurar']);
-  return {ok:true,archivada:hide};
- }
- case 'listarDocumentos':{
-  return {ok:true,documentos:await items(s,'Documentos')};
- }
- case 'guardarDocumento':{
-  const doc=typeof p.documento==='string'?parseJSON(p.documento):p.documento;
-  if(!doc||!['carpeta','archivo'].includes(doc.tipo)||!String(doc.nombre||'').trim())throw Error('Nombre y tipo de documento obligatorios.');
-  const nodes=await items(s,'Documentos');
-  if(doc.parentId){const parent=nodes.find(x=>x.id===doc.parentId&&x.tipo==='carpeta');if(!parent)throw Error('La carpeta de destino ya no existe.');}
-  if(doc.tipo==='archivo'&&!/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]{15,}\/view/.test(doc.url||''))throw Error('Adjunta un documento válido de tu Drive.');
-  doc.id=String(doc.id||ident('DOC'));doc.nombre=String(doc.nombre).trim().slice(0,120);
-  await upsert(s,'Documentos',doc);
-  return {ok:true,id:doc.id};
- }
- case 'eliminarDocumento':{
-  const id=String(p.id||''),nodes=await items(s,'Documentos');const target=nodes.find(x=>x.id===id);
-  if(!target)return {ok:true,alreadyDeleted:true};
-  if(nodes.some(x=>x.parentId===id))throw Error('Esta carpeta contiene elementos. Vacíala antes de eliminarla.');
-  await revision(s,'Documentos',target._key,{},true);return {ok:true};
- }
-
  case 'ocultarFacturaEmitida':case 'restaurarFacturaEmitida':{
   const requestId=String(p.requestId||'');
   if(!requestId)throw Error('No se puede identificar la factura.');
@@ -362,10 +343,17 @@ async function action(p){
   for(const tab of tabs){
    const old=(await items(s,tab)).find(x=>p.key?x._key===String(p.key):x._row===num(p.fila));if(!old)continue;
    const tipo=old.tipo||p.tipo,ivaPorcentaje=num(p.ivaPorcentaje||old.ivaPorcentaje);
-   const base=tipo==='Compra'?num(p.total||old.total)/(1+ivaPorcentaje/100):num(p.base||old.base);
-   const total=tipo==='Compra'?num(p.total||old.total):base*(1+ivaPorcentaje/100);
    if(p.facturaUrl&&!/^https:\/\/drive\.google\.com\/file\/d\/[A-Za-z0-9_-]+\/view/.test(String(p.facturaUrl)))throw Error('El adjunto debe estar guardado en Google Drive.');
-   const updated={...old,...p,tipo,base:Number(base.toFixed(2)),ivaPorcentaje,iva:Number((total-base).toFixed(2)),total:Number(total.toFixed(2))};
+   // R33: una factura con varios tipos de IVA no se recalcula con un único porcentaje.
+   const multiRate=tipo!=='Compra'&&Array.isArray(old.ivaDesglose)&&old.ivaDesglose.length>1;
+   if(multiRate&&p.base!==undefined&&Math.abs(num(p.base)-num(old.base))>0.005)throw Error('Esta factura tiene varios tipos de IVA: no se pueden cambiar sus importes desde aquí. Crea una factura nueva desde Facturación.');
+   const retentionPct=tipo==='Compra'?0:num(old.retencionPorcentaje);
+   const base=tipo==='Compra'?num(p.total||old.total)/(1+ivaPorcentaje/100):num(p.base||old.base);
+   let total=tipo==='Compra'?num(p.total||old.total):base*(1+ivaPorcentaje/100);
+   let iva=total-base,retention=0;
+   if(multiRate){total=num(old.total);iva=num(old.iva);}
+   else if(tipo!=='Compra'){const FC=fiscal();iva=FC.round2(base*ivaPorcentaje/100);retention=FC.round2(base*retentionPct/100);total=FC.round2(base+iva-retention);}
+   const updated={...old,...p,tipo,base:Number(multiRate?num(old.base):base.toFixed(2)),ivaPorcentaje:multiRate?num(old.ivaPorcentaje):ivaPorcentaje,iva:Number(iva.toFixed(2)),total:Number(total.toFixed(2)),...(retentionPct>0&&!multiRate?{retencionPorcentaje:retentionPct,retencion:retention}:{})};
    ['accion','_row','_tab','_key','fila','tab'].forEach(k=>delete updated[k]);
    await revision(s,tab,old._key,updated);return {ok:true};
   }
@@ -447,8 +435,9 @@ async function action(p){
   if(!Number.isFinite(paid)||paid<0||paid>100000000)throw Error('El importe cobrado no es válido.');
   x.cobrado=paid;
   x.estadoCobro=x.cobrado<=0?'pendiente':x.cobrado>=x.importePrevisto?'pagada':'parcial';
-  x.beneficio=x.cobrado-x.material;
-  Object.assign(x,validateIncomeBreakdown(x));x.excedente=Math.round(Math.max(0,x.cobrado-x.importePrevisto)*100)/100;
+  Object.assign(x,validateIncomeBreakdown(x));
+  x.beneficio=fiscal().incomeProfit(x,x.cobrado);
+  x.excedente=Math.round(Math.max(0,x.cobrado-x.importePrevisto)*100)/100;
   await upsert(s,'Ingresos',x);return {ok:true,id:x.id};
  }
  case 'editarIngresoIndependiente':{
@@ -460,7 +449,7 @@ async function action(p){
   const importePrevisto=Number(fields.importePrevisto),material=Number(fields.material),cobrado=Number(fields.cobrado);
   if(!persona||!servicio||!/^\d{4}-\d{2}-\d{2}$/.test(fecha)||!Number.isFinite(importePrevisto)||importePrevisto<=0||!Number.isFinite(material)||material<0||!Number.isFinite(cobrado)||cobrado<0||cobrado>100000000)throw Error('Comprueba fecha, descripción y pagos.');
   const breakdown=validateIncomeBreakdown(fields);
-  const patch={...record,...breakdown,persona,servicio,fecha,importePrevisto,material,cobrado,excedente:Math.round(Math.max(0,cobrado-importePrevisto)*100)/100,beneficio:cobrado-material,estadoCobro:cobrado===0?'pendiente':cobrado>=importePrevisto?'pagada':'parcial',correoCobro:String(fields.correoCobro||'').trim().slice(0,180),telefonoCobro:String(fields.telefonoCobro||'').trim().slice(0,35),proyecto:String(fields.proyecto||'').trim().slice(0,120),facturaUrl:String(fields.facturaUrl||record.facturaUrl||'').trim()};
+  const patch={...record,...breakdown,persona,servicio,fecha,importePrevisto,material,cobrado,excedente:Math.round(Math.max(0,cobrado-importePrevisto)*100)/100,beneficio:fiscal().incomeProfit({...record,...breakdown,importePrevisto,material},cobrado),estadoCobro:cobrado===0?'pendiente':cobrado>=importePrevisto?'pagada':'parcial',correoCobro:String(fields.correoCobro||'').trim().slice(0,180),telefonoCobro:String(fields.telefonoCobro||'').trim().slice(0,35),proyecto:String(fields.proyecto||'').trim().slice(0,120),facturaUrl:String(fields.facturaUrl||record.facturaUrl||'').trim()};
   await revision(s,tab,record._key,patch);
   await append(s,PAYMENT_TAB,[PAYMENT_MARK,'ingreso:'+originalId,JSON.stringify({estado:patch.estadoCobro,cobrado,correo:patch.correoCobro,telefono:patch.telefonoCobro,fechaCobro:cobrado>0?now():'',actualizado:now()})]);
   return {ok:true,id:originalId};
@@ -491,7 +480,7 @@ async function action(p){
   if(!Number.isFinite(paid)||paid<0||paid>100000000||(kind!=='ingreso'&&paid>due)||(state==='parcial'&&(paid<=0||paid>=due)))throw Error('Comprueba el total recibido. El pago parcial debe ser inferior al importe acordado.');
   if(kind==='ingreso'){
     await revision(s,tab,record._key,{...record,importePrevisto:due,estadoCobro:state,
-      cobrado:paid,excedente:Math.max(0,paid-due),beneficio:paid-num(record.material),
+      cobrado:paid,excedente:Math.max(0,paid-due),beneficio:fiscal().incomeProfit({...record,importePrevisto:due},paid),
       correoCobro:email,telefonoCobro:phone});
   }
   await append(s,PAYMENT_TAB,[PAYMENT_MARK,key,JSON.stringify({estado:state,cobrado:paid,correo:email,telefono:phone,
@@ -503,26 +492,44 @@ async function action(p){
   return {ok:true,presupuestos:budgets.sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||'')))};
  }
  case 'guardarPresupuesto':{
+  const FC=fiscal();
   const data=parseJSON(p.presupuesto,null);
   if(!data||typeof data!=='object')throw Error('El presupuesto está vacío.');
   const lines=Array.isArray(data.materiales)?data.materiales:[];
   if(lines.length>70)throw Error('Máximo 70 materiales por presupuesto.');
-  const moneyField=(v,name)=>{const n=Number(v);if(!Number.isFinite(n)||n<0||n>100000000)throw Error('Revisa '+name+'.');return Math.round(n*100)/100;};
-  const cleaned=lines.map(x=>({nombre:String(x.nombre||'').trim().slice(0,160),cantidad:moneyField(x.cantidad,'cantidad'),costeReal:moneyField(x.costeReal,'coste interno'),precioCliente:moneyField(x.precioCliente,'precio al cliente')}));
-  if(cleaned.some(x=>!x.nombre||x.cantidad<=0||x.cantidad>10000))throw Error('Revisa las líneas del material.');
-  const labor=moneyField(data.manoObra,'mano de obra'),vat=moneyField(data.ivaPorcentaje,'IVA');
-  if(vat>30)throw Error('Revisa el porcentaje de IVA.');
-  const base=Math.round((cleaned.reduce((a,b)=>a+b.cantidad*b.precioCliente,0)+labor)*100)/100;
-  if(base<=0)throw Error('Incluye al menos un material o mano de obra con importe.');
-  const calculatedVAT=Math.round(base*vat)/100;
-  const total=Math.round((base+calculatedVAT)*100)/100;
+  if(!has(data.manoObra))throw Error('Revisa la mano de obra.');
+  if(!has(data.ivaPorcentaje))throw Error('Revisa el porcentaje de IVA.');
+  const c=FC.compute({lines,labor:data.manoObra,laborVat:data.manoObraIva,vat:data.ivaPorcentaje,retention:data.retencionPorcentaje??0},{lineMessage:'Revisa las líneas del material.'});
+  if(c.base<=0)throw Error('Incluye al menos un material o mano de obra con importe.');
   const client=data.cliente||{},issuer=data.emisor||{},fecha=String(data.fecha||'').slice(0,10);
   if(!String(client.nombre||'').trim()||!String(issuer.name||'').trim()||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(fecha))throw Error('Indica cliente, emisor y fecha válidos.');
   const old=String(data.id||'')?(await items(s,'CF_Presupuestos')).find(x=>String(x.id)===String(data.id)):null;
   if(data.id&&!old)throw Error('No se encuentra el presupuesto en este libro.');
-  const id=old?.id||ident('PRE'),saved={...old,id,fecha,referencia:String(data.referencia||'').slice(0,140),cliente:client,emisor:issuer,materiales:cleaned,manoObra:labor,ivaPorcentaje:vat,base,total,iva:calculatedVAT,observaciones:String(data.observaciones||'').slice(0,2000),documentoUrl:old?.documentoUrl||'',actualizado:now()};
+  const until=String(data.validoHasta||'').slice(0,10);
+  if(until&&!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(until))throw Error('La fecha de validez no es correcta.');
+  if(until&&until<fecha)throw Error('La fecha de validez no puede ser anterior a la del presupuesto.');
+  let state=String(data.estado||old?.estado||'borrador');
+  if(!FC.QUOTE_STATES.includes(state))throw Error('Estado de presupuesto no válido.');
+  if(old?.estado==='facturado')state='facturado';
+  else if(state==='facturado')throw Error('El estado «Facturado» solo se asigna al emitir la factura del presupuesto.');
+  const extra=FC.extras(c);
+  const id=old?.id||ident('PRE'),saved={...old,id,fecha,referencia:String(data.referencia||'').slice(0,140),cliente:client,emisor:issuer,materiales:c.lines,manoObra:c.labor,ivaPorcentaje:c.generalVat,base:c.base,total:c.total,iva:c.iva,
+   ivaDesglose:extra.ivaDesglose,retencionPorcentaje:extra.retencionPorcentaje??0,retencion:extra.retencion??0,manoObraIva:extra.manoObraIva,
+   observaciones:String(data.observaciones||'').slice(0,2000),validoHasta:until,estado:state,documentoUrl:old?.documentoUrl||'',actualizado:now()};
   await upsert(s,'CF_Presupuestos',saved);
   return {ok:true,id,presupuesto:saved};
+ }
+ case 'actualizarEstadoPresupuesto':{
+  const FC=fiscal();
+  const id=String(p.id||''),state=String(p.estado||'');
+  if(!FC.QUOTE_STATES.includes(state))throw Error('Estado de presupuesto no válido.');
+  const old=(await items(s,'CF_Presupuestos')).find(x=>String(x.id)===id);
+  if(!old)throw Error('El presupuesto no existe en tu libro.');
+  if(old.estado==='facturado'&&state!=='facturado')throw Error('Un presupuesto ya facturado no puede cambiar de estado.');
+  const invoiceNumber=String(p.facturaNumero||'').trim();
+  if(state==='facturado'&&!/^[A-Za-z0-9_\-/.]{1,64}$/.test(invoiceNumber))throw Error('Indica el número de la factura emitida.');
+  await revision(s,'CF_Presupuestos',old._key,{...old,estado:state,facturaNumero:state==='facturado'?invoiceNumber:(old.facturaNumero||''),actualizado:now()});
+  return {ok:true,id,estado:state};
  }
  case 'vincularPDFPresupuesto':{
   const id=String(p.id||''),url=String(p.url||'');

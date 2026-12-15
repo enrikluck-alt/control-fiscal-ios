@@ -18,7 +18,7 @@ function env(){
   throw Error('Unexpected method '+method);
  }}};
  root.window=root;
- vm.runInNewContext(fs.readFileSync('www/cf-google-data.js','utf8'),{window:root,console,URLSearchParams});
+ vm.runInNewContext(fs.readFileSync('www/cf-fiscal-calc.js','utf8')+'\n'+fs.readFileSync('www/cf-google-data.js','utf8'),{window:root,console,URLSearchParams});
  return {root,sheets,session,action:root.CFGoogleData.action};
 }
 test('R7: editar cliente antiguo y cambiar CIF conserva intacta la fila V76',async()=>{
@@ -74,7 +74,7 @@ test('R7: la interfaz contiene directorios independientes, autocompletado y ning
  const compra=html.slice(start,end);
  assert.doesNotMatch(compra,/id="thirdPartyStoreBtn"|id="thirdPartyProviderBtn"/);
  assert.ok(compra.includes('Distribuidor'));
- assert.match(workflow,/UI76-20261106-R32/);
+ assert.match(workflow,/UI76-20261215-R33/);
 });
 test('R7: Face ID no tiene esperas artificiales y sigue bloqueando al volver',()=>{
  const face=html.slice(html.indexOf('async function unlockWithBiometric()'),html.indexOf('function showPinUnlock('));

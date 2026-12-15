@@ -18,7 +18,7 @@ root.CFGoogleAccount={active:()=>active,http:async(url,method='GET',data)=>{
  if(method==='PUT'){rows[index]=[...data.values[0],...rows[index]?.slice(data.values[0].length)||[]];return {updatedRows:1};}
  throw Error('method '+method);
 }};
-const c=vm.createContext({window:root,console,URLSearchParams});vm.runInContext(fs.readFileSync('www/cf-google-data.js','utf8'),c);
+const c=vm.createContext({window:root,console,URLSearchParams});vm.runInContext(fs.readFileSync('www/cf-fiscal-calc.js','utf8')+'\n'+fs.readFileSync('www/cf-google-data.js','utf8'),c);
 const api=root.CFGoogleData;
 test('no active session cannot read another account',async()=>{const before=active;active=null;await assert.rejects(()=>api.action({accion:'listarClientes'}),/Inicia sesión/);active=before;});
 test('V76 screens present and V78 test UI absent',()=>{

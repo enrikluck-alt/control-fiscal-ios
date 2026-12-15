@@ -13,7 +13,7 @@ function create(){
  }}};root.window=root;
  const ctx={window:root,Date,Intl,console,URLSearchParams};
  vm.runInNewContext(fs.readFileSync('www/cf-invoice-numbering.js','utf8'),ctx);
- vm.runInNewContext(fs.readFileSync('www/cf-google-data.js','utf8'),ctx);
+ vm.runInNewContext(fs.readFileSync('www/cf-fiscal-calc.js','utf8')+'\n'+fs.readFileSync('www/cf-google-data.js','utf8'),ctx);
  return {root,sheets};
 }
 const body={accion:'emitirFactura',tercero:'Empresa Test',base:100,iva:21,ivaPorcentaje:21,total:121,
@@ -57,5 +57,5 @@ test('R15: Ajustes claro, Cloud para sugerencias y selector inline de tipo',()=>
  assert.match(html,/cfFindInventoryPhotos/);assert.match(html,/commons\.wikimedia\.org\/w\/api\.php/);
  assert.match(html,/Mostrar facturas emitidas retiradas del listado/);
  assert.match(html,/id="invoiceManualNumber"/);
- assert.match(wf,/UI76-20261106-R32/);
+ assert.match(wf,/UI76-20261215-R33/);
 });

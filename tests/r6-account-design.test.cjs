@@ -44,5 +44,5 @@ test('R6: logo oficial por defecto y dentro de IPA sin alterar imagen personaliz
  assert.match(html,/const src=saved \|\| "control-fiscal-logo.jpg"/);
  assert.match(html,/localStorage\.getItem\(SETTINGS_KEYS\.homeBrandImage\)/);
  assert.match(workflow,/control-fiscal-logo.jpg/);
- for(const f of ['UI76-20261106-R32','ControlFiscal-R32-Desglose-Presupuestos-IPA','ControlFiscal_R32_Desglose_Presupuestos.ipa'])assert.ok(workflow.includes(f),f);
+ for(const f of ['UI76-20261215-R33','ControlFiscal-R33-Fiscal-Presupuestos-IPA','ControlFiscal_R33_Fiscal_Presupuestos.ipa'])assert.ok(workflow.includes(f),f);
 });

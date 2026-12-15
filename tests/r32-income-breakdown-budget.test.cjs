@@ -4,7 +4,7 @@ const read=f=>fs.readFileSync(f,'utf8');
 function app(elements={}){
  const root={document:{getElementById:id=>elements[id]||null,querySelector:()=>null},addEventListener(){},CFR32IncomeEditingId:()=>'',getInvoiceConfig:()=>({name:'Empresa de prueba',taxId:'A00000000'})};
  const shares=[];root.CFInvoiceShare={share:async doc=>{shares.push(doc);return true;}};
- vm.runInNewContext(read('www/cf-r31-budget.js'),{window:root,Intl,Date,Number,console});
+ vm.runInNewContext(read('www/cf-fiscal-calc.js')+'\n'+read('www/cf-r31-budget.js'),{window:root,Intl,Date,Number,console});
  return {root,b:root.CFR31Budget,shares};
 }
 function calcInputs(){
@@ -22,7 +22,7 @@ function sheetBackend(){
   if(url.includes(':append')){list.push(...data.values);return {updates:{updatedRows:1}};}
   throw Error('Unexpected Sheets call '+method);
  }}};
- vm.runInNewContext(read('www/cf-google-data.js'),{window:root,URLSearchParams,console});
+ vm.runInNewContext(read('www/cf-fiscal-calc.js')+'\n'+read('www/cf-google-data.js'),{window:root,URLSearchParams,console});
  return root.CFGoogleData.action;
 }
 test('R32 ingreso solo tiene líneas detalladas, mano de obra e IVA, sin importes globales editables',()=>{

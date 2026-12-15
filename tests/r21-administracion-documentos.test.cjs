@@ -25,7 +25,8 @@ test('R32: ingreso parcial usa exclusivamente el desglose de materiales y mano d
  for(const id of ids)els.set(id,{value:'',textContent:'',parentElement:{classList:{toggle(){}}}});
  els.get('pendingPaymentState').value='pendiente';els.get('pendingPaidPart').value='0';
  const $=id=>els.get(id),euro=x=>String(Number(x));
- const window={CFR31Budget:{incomeTotals:()=>({realCost:60,saleMaterials:400,labor:100,base:500,iva:0,total:500,vat:0})}};
+ const window={CFR31Budget:{incomeTotals:()=>({realCost:60,saleMaterials:400,labor:100,base:500,iva:0,total:500,vat:0,generalVat:0,retention:0,retentionPct:0})}};
+ vm.runInNewContext(fs.readFileSync('www/cf-fiscal-calc.js','utf8'),{window});
  const ctx={$,euro,window};vm.runInNewContext(source+';globalThis.evalCalc=recalcPendingIncome;',ctx);
  let value=ctx.evalCalc();assert.equal(value.charged,500);assert.equal(value.actuallyCollected,0);assert.equal(value.benefit,-60);
  els.get('pendingPaidPart').value='50';value=ctx.evalCalc('amount');assert.equal(value.actuallyCollected,50);assert.equal(value.state,'parcial');assert.equal(value.benefit,-10);

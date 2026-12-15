@@ -13,7 +13,7 @@ function env(){const sheets={},account={id:'BOOK_FOR_TEST_123456789123',email:'s
  root.window=root;
  const context={window:root,Date,Intl,console,URLSearchParams};
  vm.runInNewContext(fs.readFileSync('www/cf-invoice-numbering.js','utf8'),context);
- vm.runInNewContext(fs.readFileSync('www/cf-google-data.js','utf8'),context);
+ vm.runInNewContext(fs.readFileSync('www/cf-fiscal-calc.js','utf8')+'\n'+fs.readFileSync('www/cf-google-data.js','utf8'),context);
  return {root,rows:sheets};
 }
 const doc={accion:'emitirFactura',tercero:'Compañía Test',base:100,iva:21,ivaPorcentaje:21,total:121,
@@ -50,6 +50,6 @@ test('R4: impide emisión con número que ya aparece en facturas antiguas',async
 test('R4: el workflow conserva el módulo nuevo, el gráfico no requiere API externa, y usa diseño adaptable',()=>{
  const html=fs.readFileSync('www/index.html','utf8'),w=fs.readFileSync('.github/workflows/build-ios.yml','utf8');
  for(const word of ['cfSummaryChart','renderSummaryChart','cfInvoiceNumberModal','cfGraphicsMode','cfInvoiceLogoInput','@media(min-width:700px)','@media(max-width:390px)','ABRIR PORTAL OFICIAL DE LICITACIONES'])assert.ok(html.includes(word),word);
- assert.match(w,/cf-invoice-numbering.js/);assert.match(w,/UI76-20261106-R32/);
+ assert.match(w,/cf-invoice-numbering.js/);assert.match(w,/UI76-20261215-R33/);
  assert.doesNotMatch(html,/data-cf-ui-build="UI76-20261022-R3"/);
 });

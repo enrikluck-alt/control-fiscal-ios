@@ -5,6 +5,9 @@
  const money=v=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(Number(v)||0);
  const json=t=>{try{return typeof t==='string'?JSON.parse(t):t||{}}catch{return {}}};
  const clean=s=>String(s??'').replace(/[\r\n\t]+/g,' ').trim();
+ // R33: cada línea se redondea a céntimos para que las líneas impresas sumen exactamente la base.
+ const cents=v=>{const n=Number(v);if(!Number.isFinite(n))return 0;const r=(n<0?-1:1)*Math.round(Number((Math.abs(n)*100).toPrecision(15)))/100;return r===0?0:r;};
+ const shortDate=v=>/^\d{4}-\d{2}-\d{2}/.test(String(v||''))?String(v).slice(0,10).split('-').reverse().join('/'):'';
  function pdfDocument(saved){
   if(!root.CFjsPDF)throw Error('No se ha cargado el generador PDF.');
   const d=new root.CFjsPDF({unit:'mm',format:'a4'});
@@ -29,6 +32,7 @@
     text((quote?(breakdown?'DESGLOSE DE COBRO: ':'PRESUPUESTO: '):(issued?'FACTURA: ':'BORRADOR - NO EMITIDA: '))+clean(saved.numero||''),151,13,quote?9:10,true);
     const date=saved.fecha?new Date(saved.fecha):new Date();
     text('Fecha: '+(Number.isNaN(date.getTime())?'':date.toLocaleDateString('es-ES')),151,20,9);
+    if(quote&&shortDate(saved.validoHasta))text('Válido hasta: '+shortDate(saved.validoHasta),151,26,9);
     text(ellipsis(issuer.name||'EMISOR',117,10),L,56,10,true);
     if(p.referencia||p.titulo){text(quote?'Referencia:':'Presupuesto / referencia:',131,56,8,true);text(ellipsis(p.referencia||p.titulo,40,8),168,56,8);}
     shade(L,64,W,7,223);rect(L,64,W,54);line(106,71,106,118);
@@ -54,18 +58,24 @@
     line(139,y,139,y+16,.25);line(164,y,164,y+16,.25);line(182,y,182,y+16,.25);
   }
   topHeader();
-  let y=130,tableBottom=244,tableTop=130;
+  // R33: varios tipos de IVA y/o retención de IRPF añaden filas al bloque de totales.
+  const discount=Number(p.descuento)||0,vatPct=Number(p.ivaPorcentaje)||0;
+  const vatRows=Array.isArray(p.ivaDesglose)&&p.ivaDesglose.length>1?p.ivaDesglose.map(g=>({pct:Number(g.tipo)||0,amount:Number(g.cuota)||0})):[{pct:vatPct,amount:Number(p.iva)||0}];
+  const retention=Number(p.retencion)||0,retentionPct=Number(p.retencionPorcentaje)||0;
+  const mixed=vatRows.length>1,reserve=((vatRows.length-1)+(retention>0?1:0))*6;
+  let y=130,tableBottom=244-reserve,tableTop=130;
   tableHeader(y);y+=17;
-  const subtotal=items.reduce((v,r)=>v+(Number(r.cantidad)||0)*(Number(r.precio)||0),0);
+  const subtotal=items.reduce((v,r)=>v+cents(cents(Number(r.cantidad)||0)*cents(Number(r.precio)||0)),0);
   let pageItems=0;
   for(const row of items){
-    const qty=Number(row.cantidad)||0,price=Number(row.precio)||0,total=qty*price;
+    const qty=cents(Number(row.cantidad)||0),price=cents(Number(row.precio)||0),total=cents(qty*price);
     d.setFont('helvetica','normal');d.setFontSize(8);
-    const desc=d.splitTextToSize(clean(row.concepto),129);
+    const rowRate=row.iva!==undefined&&row.iva!==null&&String(row.iva)!==''?Number(row.iva)||0:vatPct;
+    const desc=d.splitTextToSize(clean(row.concepto)+(mixed?' (IVA '+rowRate+' %)':''),129);
     const height=Math.max(6.2,desc.length*4.3+1);
     if(y+height>tableBottom){
       rect(L,tableTop,W,tableBottom-tableTop);
-      d.addPage();tableBottom=245;tableTop=16;y=16;tableHeader(y);y+=17;pageItems=0;
+      d.addPage();tableBottom=245-reserve;tableTop=16;y=16;tableHeader(y);y+=17;pageItems=0;
     }
     if(pageItems%2===1)shade(L,y,W,height,244);
     desc.forEach((part,i)=>text(part,L+1,y+4.6+i*4.3,8));
@@ -77,13 +87,12 @@
   // Un rectángulo alto y uniforme mantiene el mismo aspecto que el documento original.
   if(y<=tableBottom){rect(L,tableTop,W,tableBottom-tableTop);}
   else{line(L,y,R,y,.4);}
-  const discount=Number(p.descuento)||0,vatPct=Number(p.ivaPorcentaje)||0;
-  const base=Number(p.base??subtotal),vat=Number(p.iva)||0,total=Number(p.total)||0;
-  if(y>246){d.addPage();y=27;}else y=252;
+  const base=Number(p.base??subtotal),total=Number(p.total)||0;
+  if(y>246-reserve){d.addPage();y=27;}else y=252-reserve;
   text('Base Importe',L,y,9);
   text(money(base),183,y,9);y+=6;
-  text('IVA ('+vatPct+' %)',L,y,9);
-  text(money(vat),183,y,9);y+=6;
+  for(const row of vatRows){text('IVA ('+row.pct+' %)',L,y,9);text(money(row.amount),183,y,9);y+=6;}
+  if(retention>0){text('Retención IRPF ('+retentionPct+' %)',L,y,9);text('-'+money(retention),181,y,9);y+=6;}
   line(L,y-2,R,y-2,.55);
   text(quote?(breakdown?'TOTAL ACORDADO':'TOTAL PRESUPUESTO'):'TOTAL FACTURA',L,y+2,10,true);text(money(total),179,y+2,10,true);y+=10;
   text(quote?'Observaciones:':'Descuento:',L,y,8);

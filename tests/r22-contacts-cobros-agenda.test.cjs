@@ -15,7 +15,7 @@ function modelHarness(){
    if(url.includes(':append')){rows.push(...body.values);return {updates:{updatedRows:body.values.length}};}
    throw Error('Operación HTTP inesperada: '+method+' '+url);
  }}};root.window=root;
- vm.runInNewContext(source('www/cf-google-data.js'),{window:root,URLSearchParams,console});
+ vm.runInNewContext(source('www/cf-fiscal-calc.js')+'\n'+source('www/cf-google-data.js'),{window:root,URLSearchParams,console});
  return {action:root.CFGoogleData.action,tab,changeBook:id=>book={...book,id}};
 }
 function uiHarness(){

@@ -47,5 +47,5 @@ test('R26: recordatorios solamente guardan preferencias, no envían mensajes',()
  assert.match(src,/NO hay envíos automáticos activos/);
 });
 test('R26: pipeline incluye el modulo de movimientos y la IPA actualizada',()=>{
- assert.match(wf,/cf-r26-features\.js/);assert.match(wf,/UI76-20261106-R32/);assert.match(wf,/ControlFiscal_R32_Desglose_Presupuestos\.ipa/);
+ assert.match(wf,/cf-r26-features\.js/);assert.match(wf,/UI76-20261215-R33/);assert.match(wf,/ControlFiscal_R33_Fiscal_Presupuestos\.ipa/);
 });
