@@ -258,7 +258,8 @@ function toBase64(text){
 }
 async function deliver(text,filename){
  const fs=root.CFFilesystem,share=root.CFShare,dir=root.CFDirectory;
- if(fs?.writeFile&&share?.share){
+ // R34 · Windows: en el navegador no hay hoja de compartir; se usa la descarga de más abajo.
+ if(!root.CFWeb?.isWeb?.()&&fs?.writeFile&&share?.share){
   const cache=dir?.Cache||'CACHE';
   await fs.writeFile({path:filename,data:toBase64(text),directory:cache});
   try{

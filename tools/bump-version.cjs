@@ -2,15 +2,15 @@
 'use strict';
 /* Cambia de una vez el número de edición de Control Fiscal en todos los sitios donde está escrito.
  *
- *   node tools/bump-version.cjs R34                 muestra qué cambiaría (no escribe nada)
- *   node tools/bump-version.cjs R34 --write         lo aplica
+ *   node tools/bump-version.cjs R<n+1>              muestra qué cambiaría (no escribe nada)
+ *   node tools/bump-version.cjs R<n+1> --write      lo aplica
  *   opciones: --date AAAAMMDD   fecha del identificador (por defecto, hoy)
  *             --root ruta       carpeta del proyecto (por defecto, la que contiene tools/)
  *
  * Qué cambia:
- *   · el identificador de compilación  UI76-AAAAMMDD-R33  → UI76-<fecha>-R34  (www/index.html, workflows y pruebas)
- *   · el número de edición de los nombres de artefacto  ControlFiscal-R33-…  y  ControlFiscal_R33_…
- *   · la versión de package.json (1.34.0) y la de package-lock.json
+ *   · el identificador de compilación  UI76-AAAAMMDD-R<n>  → UI76-<fecha>-R<n+1>  (www/index.html, workflows y pruebas)
+ *   · el número de edición de los nombres de artefacto  ControlFiscal-R<n>-…  y  ControlFiscal_R<n>_…
+ *   · la versión de package.json (1.<n+1>.0) y la de package-lock.json
  * No toca documentos (.md), que son el historial de cada edición, ni node_modules, ios/ ni android/.
  */
 const fs = require('node:fs');
@@ -29,7 +29,7 @@ function today() {
 
 function parseEdition(value) {
   const m = /^R?(\d{1,3})$/i.exec(String(value ?? '').trim());
-  if (!m) throw new Error('Indica la edición nueva, por ejemplo R34.');
+  if (!m) throw new Error('Indica la edición nueva, por ejemplo R<n+1>.');
   return Number(m[1]);
 }
 
@@ -45,7 +45,7 @@ function validDate(value) {
 function readCurrent(root) {
   const html = fs.readFileSync(path.join(root, 'www', 'index.html'), 'utf8');
   const m = BUILD_ATTR.exec(html);
-  if (!m) throw new Error('No encuentro data-cf-ui-build="UI76-AAAAMMDD-R33" en www/index.html.');
+  if (!m) throw new Error('No encuentro data-cf-ui-build="UI76-AAAAMMDD-R<n>" en www/index.html.');
   return {prefix: m[1], date: m[2], edition: Number(m[3]), id: m[0].slice('data-cf-ui-build="'.length, -1)};
 }
 
@@ -109,14 +109,14 @@ function parseArgs(argv) {
   return out;
 }
 
-const HELP = `Uso: node tools/bump-version.cjs R34 [--write] [--date AAAAMMDD] [--root ruta]
+const HELP = `Uso: node tools/bump-version.cjs R<n+1> [--write] [--date AAAAMMDD] [--root ruta]
 Sin --write solo enseña los cambios. Después de aplicarlos, ejecuta: npm test`;
 
 function main(argv, io = {log: console.log, error: console.error}) {
   let args;
   try { args = parseArgs(argv); } catch (e) { io.error('ERROR: ' + e.message); return 2; }
   if (args.help) { io.log(HELP); return 0; }
-  if (args.edition === null) { io.error('ERROR: indica la edición nueva, por ejemplo R34.\n' + HELP); return 2; }
+  if (args.edition === null) { io.error('ERROR: indica la edición nueva, por ejemplo R<n+1>.\n' + HELP); return 2; }
   try {
     const result = plan(args.root, args);
     io.log(`Edición actual: ${result.current.id}  →  nueva: ${result.next.id}  (versión 1.${args.edition}.0)`);

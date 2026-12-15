@@ -155,7 +155,7 @@ const agenda=(function(){let selected=null,currentRows=[],account='';
    for(const row of visible){
     const isEvent=!!row.event,entry=row.operation;
     const marker=root.document.createElement('button');marker.type='button';
-    marker.className='cfR23Marker '+(isEvent?'isEvent':entry.pendiente?'isUnpaid':entry.kind==='facturas'?'isInvoice':entry.kind==='ingresos'?'isIncome':'isPurchase');
+    marker.className='cfR23Marker '+(isEvent?(row.event._prep?'isPrep':'isEvent'):entry.pendiente?'isUnpaid':entry.kind==='facturas'?'isInvoice':entry.kind==='ingresos'?'isIncome':'isPurchase');
     const label=isEvent?text(row.event.evento||'Evento'):text(entry.label||'Operación');
     marker.setAttribute('aria-label',label);marker.title=label;
     marker.addEventListener('click',ev=>{ev.stopPropagation();if(isEvent)root.openAgendaEventModal?.(row.event.id);else show(entry);});
@@ -204,7 +204,7 @@ const agenda=(function(){let selected=null,currentRows=[],account='';
   if(!events.length){const p=root.document.createElement('p');p.textContent='No hay eventos para este día.';body.appendChild(p);}
   for(const event of events){
    const parts=[text(event.horaInicio),text(event.cliente),text(event.ubicacion)].filter(Boolean);
-   body.appendChild(makeDayRow(text(event.evento||'Evento sin título'),parts.join(' · ')||'Ver evento','isEvent',()=>{
+   body.appendChild(makeDayRow(text(event.evento||'Evento sin título'),parts.join(' · ')||'Ver evento',event._prep?'isPrep':'isEvent',()=>{
     close();root.openAgendaEventModal?.(event.id);
    }));
   }

@@ -146,8 +146,11 @@
   const uri=d.output('datauristring');return {filename,base64:uri.slice(uri.indexOf(',')+1),bytes:d.output('arraybuffer')};
  }
  async function share(saved){
-  const out=await generate(saved),native=root.CFFilesystem&&root.CFShare&&root.CFDirectory;
-  if(native){
+  const out=await generate(saved),web=!!root.CFWeb?.isWeb?.(),native=!web&&root.CFFilesystem&&root.CFShare&&root.CFDirectory;
+  if(web){
+   // R34 · Windows: el PDF se descarga en la carpeta de descargas del navegador (no hay hoja de compartir del móvil).
+   root.CFWeb.saveBase64(out.base64,out.filename,'application/pdf');
+  }else if(native){
    await root.CFFilesystem.writeFile({path:out.filename,data:out.base64,directory:root.CFDirectory.Cache});
    try{const target=await root.CFFilesystem.getUri({path:out.filename,directory:root.CFDirectory.Cache});
     await root.CFShare.share({title:saved.presupuesto?'Presupuesto '+saved.numero:saved.emitida?'Factura '+saved.numero:'Borrador Control Fiscal',text:saved.presupuesto?'Presupuesto comercial. No es factura.':saved.emitida?'Factura '+saved.numero:'Borrador sin emitir.',files:[target.uri]});

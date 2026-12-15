@@ -4,7 +4,7 @@
  let gesture=null;
  const active=el=>!!el&&!el.classList.contains('hidden')&&!el.hidden;
  function locked(){return active(doc.getElementById('accountGate'))||active(doc.getElementById('securityLock'));}
- function visiblePage(){return ['home','formPage','summaryPage','recordsPage','settingsPage','agendaPage','inventoryPage','documentsPage'].find(id=>active(doc.getElementById(id)));}
+ function visiblePage(){return ['home','formPage','summaryPage','recordsPage','settingsPage','agendaPage','inventoryPage','documentsPage','cfR35PendingPage'].find(id=>active(doc.getElementById(id)));}
  function back(){
   const modals=[...doc.querySelectorAll('.modal')].filter(active);
   const modal=modals[modals.length-1];

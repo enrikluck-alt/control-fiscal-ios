@@ -17,7 +17,8 @@
  function calendarBody(ev){
   if(!/^\d{4}-\d\d-\d\d$/.test(String(ev.fecha||'')))throw Error('Fecha de evento incorrecta.');
   const tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Madrid';
-  const body={summary:ev.evento,location:ev.ubicacion||'',description:[ev.cliente&&'Cliente: '+ev.cliente,ev.llevar&&'Material: '+ev.llevar,ev.comentarios].filter(Boolean).join('\n')};
+  const core=root.CFR35Core,prep=core?core.prepDay(ev):'';
+  const body={summary:ev.evento,location:ev.ubicacion||'',description:[ev.cliente&&'Cliente: '+ev.cliente,prep&&prep!==ev.fecha&&'Preparación desde el '+core.formatDay(prep)+' (días a reservar hasta el evento)',ev.llevar&&'Material: '+ev.llevar,ev.comentarios].filter(Boolean).join('\n')};
   if(/^\d\d:\d\d$/.test(ev.horaInicio||'')){
     const from=ev.horaInicio;
     const starts=Number(from.slice(0,2))*60+Number(from.slice(3,5));
@@ -29,7 +30,13 @@
     const until=String(Math.floor(ends/60)).padStart(2,'0')+':'+String(ends%60).padStart(2,'0');
     body.start={dateTime:ev.fecha+'T'+from+':00',timeZone:tz};body.end={dateTime:date+'T'+until+':00',timeZone:tz};
   }else{const d=new Date(ev.fecha+'T12:00:00');d.setDate(d.getDate()+1);const next=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');body.start={date:ev.fecha};body.end={date:next};}
-  // Aviso antes del evento: dentro de Google Calendar, asociado al evento.
+  // Avisos de Google Calendar asociados al evento: el de siempre (minutos antes) y, desde R35, el aviso con antelación
+  // (por defecto 5 días antes) y el del día en que empieza la preparación. Calendar admite como máximo 5.
+  if(core){
+   let stored='';try{stored=root.localStorage.getItem('cf_notification_time')||'';}catch(_){stored='';}
+   body.reminders={useDefault:false,overrides:core.calendarOverrides(ev,core.timeParts(stored))};
+   return body;
+  }
   const minutes=ev.reminderMinutes===undefined?60:ev.reminderMinutes;
   body.reminders=minutes==='none'?{useDefault:false,overrides:[]}:{useDefault:false,overrides:[{method:'popup',minutes:Math.max(0,Number(minutes)||0)}]};
   return body;

@@ -112,6 +112,8 @@
   return {base64:pdf.output('datauristring').split(',')[1],name:'Material_Evento_'+String(event?.evento||field('agendaEventName')||'agenda').replace(/[^A-Za-z0-9_-]/g,'_').slice(0,40)+'.pdf'};
  }
  async function sharePDF(doc){
+  // R34 · Windows: se descarga el archivo; se imprime desde el visor del navegador o desde la carpeta de descargas.
+  if(root.CFWeb?.isWeb?.()){root.CFWeb.saveBase64(doc.base64,doc.name.replace(/[^A-Za-z0-9_.-]/g,'_'),doc.mime||'application/pdf');return;}
   if(!root.CFFilesystem||!root.CFShare||!root.CFDirectory)throw Error('Compartir o imprimir requiere la aplicación nativa instalada.');
   const filename=doc.name.replace(/[^A-Za-z0-9_.-]/g,'_');const path='control-fiscal-'+Date.now()+'-'+filename;
   await root.CFFilesystem.writeFile({path,data:doc.base64,directory:root.CFDirectory.Cache});
@@ -127,7 +129,7 @@
    if(!response.ok)throw Error('No se ha podido descargar el archivo privado (HTTP '+response.status+').');
    const blob=await response.blob();if(blob.size>MAX)throw Error('Archivo demasiado grande para compartir.');
    const data=await new Promise((ok,bad)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>bad(Error('No se pudo preparar el archivo.'));r.readAsDataURL(blob);});
-   await sharePDF({name:f.nombre,base64:data});
+   await sharePDF({name:f.nombre,base64:data,mime:f.mime});
  }
  async function openRoute(provider){
   const destination=field('agendaEventLocation').trim();if(!destination)return notify('Introduce una dirección para consultar la ruta.','err');

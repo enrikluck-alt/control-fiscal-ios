@@ -1,0 +1,163 @@
+/* R35: agenda (preparación, precio, facturación), página «Pendientes» e inventario con códigos. */
+
+/* ---------- Inicio: acceso a Pendientes ---------- */
+.cfR35PendingEntry{width:100%;min-height:78px;background:#ffe6b3;color:#2b1f08}
+.cfR35PendingEntry .text small{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+body.lightTheme .cfR35PendingEntry{background:#fde7b8;color:#2b1f08}
+
+/* ---------- Calendario: días de preparación (anillo violeta, se distingue sin depender del color) ---------- */
+.cfR23Marker.isPrep,.cfR24DayDot.isPrep,.cfR22Dot.isPrep{background:radial-gradient(circle at center,#1d1740 0 27%,#a58bff 31% 100%);border-color:#a58bff}
+
+/* ---------- Formulario del evento ---------- */
+.cfR35Box>label:first-child{font-weight:800}
+.cfR35Two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
+.cfR35Two .field{min-width:0}
+.cfR35Two select,.cfR35Two input{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+@media(max-width:380px){.cfR35Two{grid-template-columns:1fr}}
+/* La regla general «.field label» (y la de la ventana de eventos) pone las etiquetas en bloque: sin este refuerzo la casilla y su texto quedaban desalineados. */
+.cfR35Check,.field label.cfR35Check,#agendaEventModal .field label.cfR35Check{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;line-height:1.4;min-height:44px;margin-bottom:0;white-space:normal}
+.cfR35Check input[type=checkbox]{flex:none;width:22px;height:22px;margin:0}
+.cfR35Check input{width:22px;height:22px;flex:0 0 auto;margin:0}
+.cfR35Hint{white-space:pre-line;overflow-wrap:anywhere;line-height:1.45}
+.cfR35Hint:empty{display:none}
+.cfR35Hint.cfR35Warn{color:#ffb35c}
+body.lightTheme .cfR35Hint.cfR35Warn{color:#9a5b00}
+#agendaInvoiceBtn[disabled]{opacity:.55;cursor:not-allowed}
+#agendaInvoiceBtn[hidden],#agendaBillNumberField[hidden]{display:none}
+.cfR35WebNote{display:none}
+html.cf-web .cfR35WebNote{display:block}
+
+/* ---------- Agenda: paneles y tarjetas ---------- */
+.cfR35AgendaPanels{display:grid;gap:10px;margin:10px 0}
+.cfR35AgendaPanels:empty{display:none}
+.cfR35Panel{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card);color:var(--white);min-width:0}
+.cfR35Panel h4{margin:0 0 6px;font-size:12px;letter-spacing:.04em}
+.cfR35Panel p{margin:0 0 6px;font-size:12px;line-height:1.45;color:var(--muted)}
+.cfR35Alert{border-color:#ff942f}
+.cfR35PanelRow{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;text-align:left;background:transparent;border:0;border-top:1px solid rgba(120,135,151,.28);padding:8px 0;color:var(--white);min-width:0;min-height:44px}
+.cfR35PanelRow>span{flex:1 1 auto;min-width:0}
+.cfR35PanelRow strong{display:block;font-size:13px;overflow-wrap:anywhere}
+.cfR35PanelRow small{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;line-height:1.4}
+.cfR35PanelRow.now strong{color:#b8a2ff}
+body.lightTheme .cfR35PanelRow.now strong{color:#5b3fd0}
+.cfR35PanelRow>button{flex:0 0 auto;min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--green);background:transparent;color:var(--green);font-weight:800;font-size:11px}
+body.lightTheme .cfR35PanelRow>button{color:#0b6b3d;border-color:#0b6b3d}
+.cfR35More{display:block;width:100%;min-height:40px;margin-top:6px;border:0;border-top:1px solid rgba(120,135,151,.28);background:transparent;color:var(--white);font-weight:800;font-size:12px;text-align:left;padding:8px 0}
+.cfR35CardBits{display:flex;flex-wrap:wrap;gap:6px;font-size:11px}
+.cfR35CardBits span{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.5;background:rgba(165,139,255,.14);border:1px solid rgba(165,139,255,.55);color:#d6ccff;overflow-wrap:anywhere}
+body.lightTheme .cfR35CardBits span{color:#3b2a8f;background:#efeaff}
+.agendaCardActions .cfR35InvoiceBtn{border-color:var(--green);color:var(--green)}
+body.lightTheme .agendaCardActions .cfR35InvoiceBtn{color:#0b6b3d;border-color:#0b6b3d}
+
+/* ---------- Pendientes ---------- */
+#cfR35PendingPage .page{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+.cfR35Chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.cfR35Chips::-webkit-scrollbar{display:none}
+.cfR35Chips button{flex:0 0 auto;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--white);font-weight:700;font-size:12px;white-space:nowrap}
+.cfR35Chips button.active{background:var(--yellow);border-color:var(--yellow);color:#111}
+#cfR35PendingStatus:empty{display:none}
+.cfR35Totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media(min-width:700px){.cfR35Totals{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.cfR35Total{display:grid;gap:2px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--white);min-width:0}
+.cfR35Total small{font-size:11px;color:var(--muted)}
+.cfR35Total strong{font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cfR35Total span{font-size:11px;color:var(--muted)}
+.cfR35Total.active{border-color:var(--yellow)}
+.cfR35Section{margin:0 0 20px}
+.cfR35Section[hidden]{display:none}
+.cfR35Section h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px;margin:0 0 8px}
+.cfR35Count{font-weight:600;font-size:12px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.cfR35Section h4{margin:14px 0 6px;font-size:12px;color:var(--muted)}
+.cfR35Row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--white);margin-bottom:8px;min-width:0}
+.cfR35Row.late{border-left:5px solid #ff942f}
+.cfR35RowMain{min-width:0}
+.cfR35RowMain strong{display:block;font-size:13px;overflow-wrap:anywhere}
+.cfR35RowMain span{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;line-height:1.4}
+.cfR35RowAmount{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cfR35RowAmount small{display:block;font-weight:600;font-size:10px;color:var(--muted)}
+.cfR35RowActions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.cfR35RowActions button{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--white);font-weight:800;font-size:12px}
+.cfR35RowActions button.primary{background:var(--green);border-color:var(--green);color:#06210f}
+.cfR35Empty{padding:14px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px;font-size:13px;line-height:1.45}
+.cfR35Unknown{margin-top:10px;border:1px dashed var(--line);border-radius:12px;padding:6px 10px 2px}
+.cfR35Unknown summary{cursor:pointer;font-weight:700;font-size:13px;min-height:40px;display:flex;align-items:center}
+.cfR35Period{max-width:260px;margin-bottom:6px}
+.cfR35Table{display:grid;gap:0;font-size:12px;margin-bottom:6px}
+.cfR35Table>div{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));gap:6px;padding:7px 0;border-bottom:1px solid rgba(120,135,151,.28);align-items:baseline}
+.cfR35Table>div>span:not(:first-child),.cfR35Table>div>b{text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.cfR35Table>div>span:first-child{overflow-wrap:anywhere}
+.cfR35Table>div.head{font-size:10px;font-weight:700;color:var(--muted)}
+@media(max-width:380px){.cfR35Table{font-size:11px}.cfR35Table>div{gap:4px}}
+
+/* ---------- Inventario: botones, código y foto del artículo ---------- */
+.cfR35InvTools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.cfR35InvTools .guideBtn{justify-content:center;text-align:center}
+.cfR35InvHint{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:8px 10px;border:1px solid #ffc86b;border-radius:12px;background:rgba(255,200,107,.1);color:#ffc86b;font-size:12px;line-height:1.35}
+.cfR35InvHint span{min-width:0;overflow-wrap:anywhere}
+.cfR35InvHint button{flex:0 0 auto;min-height:38px;padding:0 12px;border-radius:10px;border:1px solid currentColor;background:transparent;color:inherit;font-weight:900;font-size:11px}
+.cfR35InvHint[hidden],.cfR35VideoOff[hidden],.cfR35Torch[hidden],.cfR35Banner[hidden],#cfR35CodePrint[hidden]{display:none!important}
+.cfR35CodeBox{display:grid;gap:8px}
+.cfR35CodeRow{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.cfR35CodePreview{flex:0 1 170px;min-width:120px}
+.cfR35CodePreview:empty{display:none}
+.cfR35CodeSide{flex:1 1 150px;display:grid;gap:8px;min-width:0}
+.cfR35CodeText{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:17px;font-weight:800;letter-spacing:.08em;overflow-wrap:anywhere}
+.cfR35Symbol{display:block;width:100%;height:auto;max-width:170px;background:#fff;border:1px solid #d0d6db;border-radius:8px}
+.cfR35Symbol[data-kind="c128"]{max-width:260px}
+.cfR35PhotoButtons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0}
+.cfR35PhotoButtons .guideBtn{justify-content:center;text-align:center;padding:8px}
+html.cf-web .cfR35PhotoButtons{grid-template-columns:1fr}
+.cfR35ItemCode{display:block;margin-top:3px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--muted)}
+.cfR35ItemCode[data-missing]{color:#ffc86b}
+.cfR35Empty{padding:14px;text-align:center;color:var(--muted);font-size:12px}
+
+/* ---------- Escáner ---------- */
+.cfR35Scan{max-width:560px;display:grid;gap:10px;grid-auto-rows:max-content;align-content:start}   /* filas del tamaño de su contenido: si la ventana es baja, se desplaza en vez de aplastar el vídeo y tapar los botones */
+.cfR35VideoBox{position:relative;width:100%;aspect-ratio:16/10;max-height:36vh;min-height:150px;border-radius:14px;overflow:hidden;background:#05090d;border:1px solid var(--line)}
+.cfR35VideoBox::after{content:"";position:absolute;inset:16% 18%;border:2px solid rgba(255,255,255,.85);border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.28);pointer-events:none}
+.cfR35Video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cfR35VideoOff{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px;background:#05090d;color:#cfd8df;font-size:13px;line-height:1.45}
+.cfR35Torch{position:absolute;right:10px;bottom:10px;z-index:3;width:46px;height:46px;border-radius:50%;border:1px solid rgba(255,255,255,.6);background:rgba(0,0,0,.5);color:#fff;font-size:20px}
+.cfR35Torch.active{background:#ffdf18;color:#111}
+.cfR35Mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cfR35Mode button{min-height:56px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--white);font-weight:900;font-size:15px}
+.cfR35Mode button[data-mode="restar"].active{background:#ff5965;border-color:#ff5965;color:#2a0307}
+.cfR35Mode button[data-mode="sumar"].active{background:#49ee9d;border-color:#49ee9d;color:#06210f}
+.cfR35Banner{display:grid;gap:2px;padding:10px 12px;border-radius:12px;font-weight:800;font-size:14px;text-align:center;border:1px solid currentColor;overflow-wrap:anywhere}
+.cfR35Banner small{font-weight:600;font-size:12px;opacity:.95}
+.cfR35Banner.restar{color:#ff8d96;background:rgba(255,89,101,.1)}
+.cfR35Banner.sumar{color:#49ee9d;background:rgba(73,238,157,.1)}
+.cfR35Banner.warn{color:#ffc86b;background:rgba(255,200,107,.1)}
+body.lightTheme .cfR35Banner.restar{color:#b3202c}
+body.lightTheme .cfR35Banner.sumar{color:#0a7a45}
+body.lightTheme .cfR35Banner.warn,body.lightTheme .cfR35InvHint,body.lightTheme .cfR35ItemCode[data-missing]{color:#8a5a00}
+.cfR35Options{display:grid;gap:8px;font-size:13px}
+.cfR35Options>label:first-child{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700}
+.cfR35Options select{width:auto;min-width:84px;min-height:42px}
+.cfR35Options .cfR35Check,.cfR35LabChecks label.cfR35Check{min-height:36px;font-size:13px}
+.cfR35Check input{width:22px;height:22px;flex:0 0 auto}
+.cfR35Wedge{display:grid;gap:4px}
+.cfR35Wedge label{font-size:11px;font-weight:700;color:var(--muted)}
+.cfR35Sync{min-height:16px;margin:0;text-align:center}
+.cfR35Sync[data-tone="ok"]{color:var(--green)}
+.cfR35Sync[data-tone="warn"]{color:#ffc86b}
+.cfR35Log{display:grid;gap:6px;max-height:210px;overflow:auto}
+.cfR35LogRow{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--white);font-size:12px}
+.cfR35LogRow>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.cfR35LogRow strong{min-width:32px;font-variant-numeric:tabular-nums}
+.cfR35LogRow button{min-height:36px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--white);font-weight:800;font-size:11px}
+.cfR35LogRow.undone{opacity:.55}
+.cfR35LogRow.undone>span{text-decoration:line-through}
+.cfR35LogRow small{color:var(--muted)}
+
+/* ---------- Etiquetas ---------- */
+.cfR35Labels{max-width:560px;display:grid;gap:10px;grid-auto-rows:max-content;align-content:start}
+.cfR35LabChecks{display:grid;gap:0}
+.cfR35LabBtns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.cfR35LabBtns .guideBtn{justify-content:center;text-align:center;min-height:42px}
+.cfR35LabelList{max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:4px 10px;display:grid}
+.cfR35LabelList label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px;font-weight:600;border-bottom:1px solid rgba(120,135,151,.2)}
+.cfR35LabelList label:last-child{border-bottom:0}
+.cfR35LabelList input{width:22px;height:22px;flex:0 0 auto}
+.cfR35LabelList label>span{min-width:0;overflow-wrap:anywhere}
+.cfR35LabelList .cfR35ItemCode{display:inline;margin:0 0 0 6px}

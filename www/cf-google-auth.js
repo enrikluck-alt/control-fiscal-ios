@@ -12,6 +12,8 @@ let supportGoogleIdentity=null; // JWT sólo en memoria, jamás localStorage
 const element=id=>document.getElementById(id);
 const status=(m,ok=false)=>{const e=element('accountStatus');if(e){e.textContent=m;e.classList.toggle('ok',ok);}};
 const err=e=>String(e&&e.message||e||'Error desconocido');
+// R34: en un navegador de escritorio (Windows) no hay complemento nativo; el acceso lo da cf-web-platform.js. En iOS y Android web() es siempre falso.
+const web=()=>!!(root.CFWeb&&typeof root.CFWeb.isWeb==='function'&&root.CFWeb.isWeb());
 function active(){return session&&session.token&&session.email&&session.id?{...session}:null;}
 function clear(){epoch++;session=null;supportGoogleIdentity=null;root.CFFirebaseAuth?.clear?.();root.CFDocBlobCache?.clear?.();try{root.dispatchEvent?.(new Event('cf:account-changed'));}catch(_){}}
 function cacheKey(email){return 'cf_google_book_'+email.toLowerCase();}
@@ -34,7 +36,7 @@ async function http(url,method='GET',data,tokenOverride){
      const fresh=await refreshAuthorization(token);
      headers.Authorization='Bearer '+fresh;
      response=await makeRequest();
-   }catch(refreshError){throw Error('La autorización de Google necesita renovarse. Ve a Cuenta y vuelve a conectar; los datos no se han borrado. '+err(refreshError).slice(0,130));}
+   }catch(refreshError){throw Error((web()?'El permiso de Google ha caducado (dura una hora) y no se ha podido renovar. Repite la acción para abrir la ventana de Google, o cierra sesión y entra de nuevo; tus datos no se han borrado. ':'La autorización de Google necesita renovarse. Ve a Cuenta y vuelve a conectar; los datos no se han borrado. ')+err(refreshError).slice(0,200));}
  }
  const body=normalize(await response.text());
  if(!response.ok){
@@ -48,6 +50,7 @@ async function init(){
  if(initialized)return;
  if(initInFlight)return initInFlight;
  initInFlight=(async()=>{
+  if(web()){await root.CFWeb.preload();initialized=true;return;}
   const plugin=root.ControlFiscalSocialLogin;
   if(!plugin)throw Error('El módulo nativo de inicio de sesión no está instalado.');
   const platform = root.Capacitor?.getPlatform?.() || 'ios';
@@ -84,11 +87,16 @@ async function refreshAuthorization(expiredToken){
  refreshPending=(async()=>{
    await init();const plugin=root.ControlFiscalSocialLogin;
    let candidate=null;
+   if(web()){
+     // El permiso de Google dura una hora. La ventana de Google solo se abre si la acción viene de un clic reciente; si el navegador la bloquea, el mensaje lo dice.
+     candidate=await root.CFWeb.signIn({scopes:SCOPES,loginHint:activeAtStart.email});
+   }else{
    if(typeof plugin.refresh==='function'){
      try{candidate=await plugin.refresh({provider:'google',options:{}});}catch(error){console.info('Renovación nativa no disponible',err(error));}
    }
    if(!getToken(candidate)&&typeof plugin.getAuthorizationCode==='function'){
      try{candidate=await plugin.getAuthorizationCode({provider:'google'});}catch(error){console.info('Autorización nativa no disponible',err(error));}
+   }
    }
    const newToken=getToken(candidate);
    if(!newToken)throw Error('Google requiere iniciar sesión de nuevo.');
@@ -176,7 +184,15 @@ async function connect(automatic=false){
   status(automatic?'Restableciendo sesión de Google…':'Abriendo Google…');
   await init();const plugin=root.ControlFiscalSocialLogin;
   let response;
-  if(automatic){
+  if(web()){
+   // Navegador de escritorio: la ventana de Google la abre cf-web-platform.js. Al recargar la página no queda ningún token guardado.
+   if(automatic){
+    response=root.CFWeb.cached();
+    if(!getToken(response))throw Error('Pulsa INICIAR SESIÓN para abrir tu Control Fiscal. Tu libro no se ha borrado.');
+   }else{
+    response=await root.CFWeb.signIn({scopes:SCOPES,loginHint:String(element('accountEmailHint')?.value||'').trim()});
+   }
+  }else if(automatic){
    // On iOS the plugin can keep native credentials while its refresh() method
    // returns void. Retrieve the existing authorization first, without a picker.
    let cached;
@@ -263,7 +279,10 @@ async function logout(){
  clear();
  const plugin=root.ControlFiscalSocialLogin;
  let warning='';
- try{if(plugin&&typeof plugin.logout==='function')await plugin.logout({provider:'google'});}catch(e){warning='Google no confirmó el cierre nativo: '+err(e);}
+ try{
+  if(web())await root.CFWeb.signOut();
+  else if(plugin&&typeof plugin.logout==='function')await plugin.logout({provider:'google'});
+ }catch(e){warning='Google no confirmó el cierre nativo: '+err(e);}
  root.localStorage.removeItem('cf_account_session_token_v76');
  root.localStorage.removeItem('cf_account_email_v76');root.localStorage.removeItem('cf_account_sheet_url_v76');
  if(typeof root.clearUserLocalCaches==='function')root.clearUserLocalCaches();
@@ -306,7 +325,8 @@ async function start(){
  status('Inicia sesión con Google para abrir tu Control Fiscal.');
  // Initialize native Google once at the beginning, concurrently with UI paint.
  const warmup=init().catch(e=>console.warn('Google no se pudo precargar',err(e)));
- if(keep){
+ // En el navegador solo se reconecta sola si el token sigue en memoria (no sobrevive a recargar la página).
+ if(keep&&(!web()||root.CFWeb.cached())){
    status('Comprobando si tu sesión de Google sigue abierta…');
    // El arranque visual ya está listo antes de ejecutar la renovación del token.
    await warmup;
@@ -325,9 +345,17 @@ async function getSupportIdToken(){
      if(Number(payload.exp)>Date.now()/1000+60)return cached.jwt;
    }catch(_){ /* intentar leer la identidad nativa */ }
  }
- const plugin=root.ControlFiscalSocialLogin;
- if(typeof plugin?.getAuthorizationCode!=='function')throw Error('Actualiza la aplicación para verificar la identidad del envío.');
- const data=await plugin.getAuthorizationCode({provider:'google'});
+ let data;
+ if(web()){
+  // Navegador: si la identidad caducó (dura una hora) se pide de nuevo con la ventana de Google, que debe confirmar la misma cuenta.
+  const again=await root.CFWeb.signIn({scopes:SCOPES,loginHint:account.email});
+  if(String(again?.result?.profile?.email||'').toLowerCase()!==account.email)throw Error('La cuenta de Google elegida no es la que tiene la sesión abierta. Vuelve a enviar y elige la misma cuenta.');
+  data={jwt:again?.result?.idToken};
+ }else{
+  const plugin=root.ControlFiscalSocialLogin;
+  if(typeof plugin?.getAuthorizationCode!=='function')throw Error('Actualiza la aplicación para verificar la identidad del envío.');
+  data=await plugin.getAuthorizationCode({provider:'google'});
+ }
  const jwt=data?.jwt||data?.idToken||data?.result?.idToken||'';
  if(typeof jwt!=='string'||jwt.split('.').length!==3)throw Error('La sesión no ha devuelto una identidad vigente. Cierra sesión y vuelve a entrar con Google.');
  if(active()?.id!==account.id||active()?.email!==account.email)throw Error('La cuenta ha cambiado. Vuelve a enviar desde tu nueva sesión.');

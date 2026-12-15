@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-cf-ui-build="UI76-20261215-R33">
+<html lang="es" data-cf-ui-build="UI76-20261215-R35">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Control Fiscal</title>
+<link rel="icon" type="image/svg+xml" href="cf-web-icon.svg">
 
 <style>
 :root{
@@ -1688,6 +1689,11 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
     </div>
 
     <div class="section cfR26SectionLead">
+      <button type="button" class="home full cfR35PendingEntry" id="cfR35HomeEntry" onclick="CFR35.openPending()" aria-label="Abrir pendientes: facturas sin pagar, gastos independientes y eventos por facturar">
+        <div class="icon"><span style="font-size:28px">⏳</span></div>
+        <div class="text"><b>PENDIENTES</b><small id="cfR35HomeEntrySub">FACTURAS SIN PAGAR · GASTOS · EVENTOS POR FACTURAR</small></div>
+        <div class="chev">›</div>
+      </button>
       <button type="button" class="home full cfR26MovementEntry" onclick="CFR26.openMovements()" aria-label="Abrir listado completo de movimientos">
         <div class="icon"><span style="font-size:28px">📚</span></div>
         <div class="text"><b>TODOS LOS MOVIMIENTOS</b><small>COMPRAS · FACTURAS · INGRESOS · FILTROS POR FECHA</small></div>
@@ -1718,6 +1724,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
   </div>
   <div class="page">
     <button class="agendaAdd" type="button" onclick="openAgendaEventModal()">＋ NUEVO EVENTO</button>
+    <div id="cfR35AgendaPanels" class="cfR35AgendaPanels"></div>
     <div class="agendaToolbar">
       <button class="agendaNav" type="button" onclick="changeAgendaMonth(-1)">‹</button>
       <div id="agendaMonthLabel" class="agendaMonth"></div>
@@ -1726,6 +1733,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
     <button class="agendaToday" type="button" onclick="agendaGoToday()">IR A HOY</button>
     <div class="cfR22AgendaLegend" id="cfR22AgendaLegend">
       <small><span class="cfR22Dot isEvent"></span> Azul = eventos</small>
+      <small><span class="cfR22Dot isPrep"></span> Violeta = días de preparación</small>
       <label><input type="checkbox" value="compras" checked> <span class="cfR22Dot isPurchase"></span> Compras</label>
       <label><input type="checkbox" value="facturas" checked> <span class="cfR22Dot isInvoice"></span> Facturas</label>
       <label><input type="checkbox" value="ingresos" checked> <span class="cfR22Dot isIncome"></span> Servicios / ingresos</label>
@@ -1751,6 +1759,11 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
       <div class="field" style="margin-bottom:0"><label>BUSCAR MATERIAL</label><input id="inventorySearch" class="input" placeholder="Buscar por nombre, categoría o referencia" oninput="renderInventory()"></div>
       <button id="inventoryNewBtn" class="agendaNav" type="button">＋</button>
     </div>
+    <div class="cfR35InvTools">
+      <button id="cfR35ScanBtn" class="guideBtn" type="button" onclick="window.CFR35Inv?.openScan()">📷 ESCANEAR</button>
+      <button id="cfR35LabelsBtn" class="guideBtn" type="button" onclick="window.CFR35Inv?.openLabels()">🏷️ ETIQUETAS</button>
+    </div>
+    <div id="cfR35InvHint" class="cfR35InvHint" hidden><span></span><button type="button" data-cf-r35-assign>ASIGNAR CÓDIGOS</button></div>
     <div class="field" style="margin-top:8px"><label>TIPO DE MATERIAL</label><select id="inventoryCategoryFilter" class="select" onchange="renderInventory()"><option value="all">Todos los tipos</option></select></div>
     <div class="stockStats">
       <div class="stockStat"><small>ARTÍCULOS</small><strong id="inventoryCount">0</strong></div>
@@ -1907,7 +1920,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
   <div class="page">
     <div class="settingsCard">
       <div id="cfSettingsNavigator" class="cfSettingsNavigator"></div>
-      <div class="settingsGroup">
+      <div class="settingsGroup" data-cf-native-only="avisos">
         <div class="settingsTitle">🔔 NOTIFICACIONES</div>
 
         <div class="settingsRow notificationSettingsRow">
@@ -1932,7 +1945,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
 
 
 
-      <div class="settingsGroup" id="cfNotificationAudioGroup">
+      <div class="settingsGroup" id="cfNotificationAudioGroup" data-cf-native-only="audio">
         <div class="settingsTitle">🎵 AUDIO DE NOTIFICACIONES</div>
         <p class="settingsHint">Elige entre tres avisos originales de Control Fiscal o el sonido de iOS. El sonido se reproduce cuando iOS entrega una notificación y está permitido el sonido en Ajustes del teléfono.</p>
         <div class="field"><label>Sonido para eventos y documentación pendiente</label>
@@ -2105,7 +2118,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
       </div>
 
 
-<div id="cfV76BuildIdentity" class="settingsHint" style="text-align:center;font-size:10px;padding:10px 0 2px" aria-label="Versión instalada">Control Fiscal V76 · Interfaz original · UI76-20261215-R33</div>
+<div id="cfV76BuildIdentity" class="settingsHint" style="text-align:center;font-size:10px;padding:10px 0 2px" aria-label="Versión instalada">Control Fiscal V76 · Interfaz original · UI76-20261215-R35</div>
 
     </div>
   </div>
@@ -2136,6 +2149,21 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
     <h3>Facturas guardadas</h3><div id="cfR21MaterialList" class="cfR21AdminCards"></div>
   </div>
 </section>
+<section id="cfR35PendingPage" class="hidden">
+  <div class="header"><button class="back" type="button" onclick="goHome()">‹</button><div class="headericon">⏳</div><div><h2>PENDIENTES</h2><p>Lo que falta por cobrar, pagar o facturar</p></div></div>
+  <div class="page">
+    <div class="cfR35Chips" id="cfR35PendingChips" role="group" aria-label="Mostrar">
+      <button type="button" class="active" data-cf-pending-view="all">Todo</button>
+      <button type="button" data-cf-pending-view="invoices">Facturas sin pagar</button>
+      <button type="button" data-cf-pending-view="incomes">Ingresos por cobrar</button>
+      <button type="button" data-cf-pending-view="expenses">Gastos independientes</button>
+      <button type="button" data-cf-pending-view="events">Eventos por facturar</button>
+    </div>
+    <div id="cfR35PendingStatus" class="settingsHint" role="status"></div>
+    <div id="cfR35PendingBody" class="cfR35PendingBody"></div>
+  </div>
+</section>
+
 <section id="cfR26MovementsPage" class="hidden">
   <div class="header"><button class="back" type="button" onclick="goHome()">‹</button><div class="headericon">📚</div><div><h2>MOVIMIENTOS</h2><p>Todos tus registros privados</p></div></div>
   <div class="page">
@@ -2327,6 +2355,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
 
 <script src="google-login.bundle.js"></script>
 <script src="cf-android-config.js"></script>
+<script src="cf-web-platform.js"></script>
 <script src="cf-google-auth.js"></script>
 <script src="cf-fiscal-calc.js"></script>
 <script src="cf-google-data.js"></script>
@@ -2351,7 +2380,7 @@ function clearUserLocalCaches(){
   cfDistributorDetails={};
   window.cfInvoiceNumberConfig=null;window.cfInvoiceBrandUrl='';
   ["cf_records","cf_clients","cf_inventory","cf_agenda","cf_pending_income","cf_stores","cf_providers","cf_store_list","cf_provider_list","cf_invoice_settings","cf_pending_records","cf_inventory_categories"].forEach(k=>localStorage.removeItem(k));
-  Object.keys(localStorage).filter(k=>k.startsWith('cf_pending_income:')||k.startsWith('cf_r33_')).forEach(k=>localStorage.removeItem(k));
+  Object.keys(localStorage).filter(k=>k.startsWith('cf_pending_income:')||k.startsWith('cf_r33_')||(k.startsWith('cf_r35_')&&!k.startsWith('cf_r35_stock_queue_'))).forEach(k=>localStorage.removeItem(k));
   records=[];
   savedClients=[];
   inventoryItems=[];
@@ -2379,11 +2408,25 @@ async function startLocalSecurityForAccount(fromInteractiveLogin=false){
  await securityStart();
 }
 let cfSecurityNativePrompt=false,cfResumeSecurityPending=false,cfResumeSecurityRunning=false;
+let cfWebHiddenSince=0;
 function cfHandleAppState(isActive){
   // Se ignoran los cambios de primer plano propios del cuadro nativo Face ID.
   if(cfSecurityNativePrompt)return;
   const s=window.CFGoogleAccount?.active();
   if(!s?.id)return;
+  if(window.CFWeb?.isWeb?.()){
+    // R34 · Windows: no hay vista reciente que proteger. La app se bloquea solo tras unos minutos fuera de la ventana
+    // (CFWeb.lockGraceMs), para no pedir el código cada vez que se consulta otra ventana.
+    if(!isActive){if(!cfWebHiddenSince)cfWebHiddenSince=Date.now();return;}
+    const away=cfWebHiddenSince?Date.now()-cfWebHiddenSince:0;cfWebHiddenSince=0;
+    if(away>=window.CFWeb.lockGraceMs&&!cfResumeSecurityRunning){
+      cfResumeSecurityRunning=true;
+      Promise.resolve().then(()=>securityStart()).catch(e=>{
+        console.warn('Bloqueo al volver',e);lockSecurity();showPinUnlock('Usa el código para desbloquear.');
+      }).finally(()=>{cfResumeSecurityRunning=false;});
+    }
+    return;
+  }
   if(!isActive){
     cfResumeSecurityPending=true;
     lockSecurity(); // Bloqueo inmediato: no queda información visible en la vista reciente
@@ -2431,7 +2474,26 @@ document.addEventListener('click',e=>{
  const code=btn.getAttribute('onclick')||'';
  if([...CF_HAPTIC_ACTIONS].some(name=>code.includes(name+'('))||btn.id==='inventorySaveBtn')cfTapFeedback();
 },true);
+// R34 · Windows: como no se bloquea al instante al cambiar de ventana, se bloquea también tras un rato sin usar la app.
+let cfWebLastActivity=Date.now(),cfWebIdleTimer=0;
+function cfWebIdleCheck(now=Date.now()){
+  if(!window.CFWeb?.isWeb?.())return false;
+  const lock=$("securityLock");
+  if(!window.CFGoogleAccount?.active()?.id||!lock||!lock.classList.contains("hidden"))return false; // sin sesión o ya bloqueada
+  if(now-cfWebLastActivity<window.CFWeb.idleLockMs)return false;
+  cfWebLastActivity=now;
+  lockSecurity();
+  Promise.resolve().then(()=>securityStart()).catch(e=>{console.warn('Bloqueo por inactividad',e);showPinUnlock('Usa el código para desbloquear.');});
+  return true;
+}
+function cfWebStartIdleLock(){
+  if(!window.CFWeb?.isWeb?.()||cfWebIdleTimer)return;
+  const touch=()=>{cfWebLastActivity=Date.now();};
+  for(const name of ['pointerdown','keydown','wheel','touchstart'])document.addEventListener(name,touch,{passive:true,capture:true});
+  cfWebIdleTimer=setInterval(()=>cfWebIdleCheck(),15000);
+}
 function cfRegisterSecurityLifecycle(){
+  cfWebStartIdleLock();
   if(window.CFApp?.addListener){
     window.CFApp.addListener('appStateChange',s=>cfHandleAppState(!!s.isActive))
       .catch(e=>console.warn('No se ha podido escuchar el estado de iOS',e));
@@ -2469,7 +2531,7 @@ function calc(total,iva){
 }
 
 function only(id){
-  ["home","formPage","summaryPage","recordsPage","settingsPage","agendaPage","inventoryPage","documentsPage","cfR21AdminPage","cfR21MaterialPage","cfR26MovementsPage"].forEach(x=>{
+  ["home","formPage","summaryPage","recordsPage","settingsPage","agendaPage","inventoryPage","documentsPage","cfR21AdminPage","cfR21MaterialPage","cfR26MovementsPage","cfR35PendingPage"].forEach(x=>{
     $(x).classList.toggle("hidden",x!==id);
   });
   setTimeout(updateScrollIndicator,0);
@@ -2622,6 +2684,7 @@ function cfSettingsHome(){
  const groups=cfSettingsGroups();
  groups.forEach((el,index)=>{
    el.hidden=true;if(el.id==='cfDesignPanel')return;
+   if(el.hasAttribute('data-cf-native-only')&&window.CFWeb?.isWeb?.())return; // R34: los avisos del teléfono no existen en el navegador
    const title=(el.querySelector('.settingsTitle')?.textContent|| (el.classList.contains('cfDesignToggleWrapper')?'🎨 DISEÑO':'' )).trim();if(!title)return;
    const b=document.createElement('button');b.type='button';b.className='cfSettingsNavBtn';b.textContent=title+'  ›';b.onclick=()=>cfSettingsShow(index);nav.appendChild(b);
  });
@@ -3078,6 +3141,7 @@ function renderPendingIncomeList(){
     const benefit=Number(item.beneficio)||0;
     return `<div class="pendingIncomeRow"><div><strong>${esc(item.persona)}</strong><span>${esc(item.servicio)} · ${dateText(item.fecha)}${item.proyecto?' · Proyecto: '+esc(item.proyecto):''}</span>${/^https:\/\/drive\.google\.com\//i.test(String(item.facturaUrl||''))?`<button type="button" class="cfR20SmallBtn" data-cf-doc-url="${esc(item.facturaUrl)}" onclick="event.stopPropagation();openCFDocumentViewer(this.dataset.cfDocUrl)">📄 Ver justificante</button>`:''}</div><div class="pendingIncomeNums"><span class="cfR20Bubble ${item.estadoCobro==='pendiente'?'isPending':item.estadoCobro==='pagada'?'isPaid':'isUnknown'}">${item.estadoCobro==='pendiente'?'🟠 Por cobrar':item.estadoCobro==='parcial'?'🟠 Pago parcial':item.estadoCobro==='pagada'?'✓ Pagado':'Cobro sin indicar'}</span><b>${euro(item.importePrevisto||item.cobrado)}</b><span class="${benefit<0?'negativeBenefit':''}">Beneficio real ${euro(benefit)}</span>${(()=>{const m=window.CFFiscalCalc.incomeMargin(item);return m.base>0?`<span>Margen sin IVA ${euro(m.margin)} (${String(m.marginPct).replace('.',',')} %)</span>`:'';})()}<span>Percibido ${euro(item.cobrado)} · Falta ${euro(Math.max(0,(Number(item.importePrevisto)||0)-(Number(item.cobrado)||0)))}${Number(item.cobrado)>Number(item.importePrevisto)?' · Excedente '+euro(Number(item.cobrado)-Number(item.importePrevisto)):''}</span><button type="button" class="cfR20SmallBtn" data-cf-pay-key="${esc(item.id)}" onclick="event.stopPropagation();openCFPayment('ingreso', this.dataset.cfPayKey)">💬 Cobro / avisar</button><button type="button" class="cfR20SmallBtn" data-cf-income-id="${esc(item.id)}" onclick="event.stopPropagation();openPendingIncomeForm(this.dataset.cfIncomeId)">✏️ Editar importes / fecha / justificante</button>${item.proyecto?`<button type="button" class="cfR20SmallBtn" data-cf-project="${esc(item.proyecto)}" onclick="event.stopPropagation();CFR21Materials.openForProject(this.dataset.cfProject)">🧾 Añadir facturas al proyecto</button>`:''}</div><button type="button" class="pendingIncomeDelete" onclick="deletePendingIncome('${esc(item.id)}')">×</button></div>`;
   }).join("") : '<div class="pendingIncomeEmpty">No hay ingresos independientes registrados.</div>';
+  try{window.CFR35?.refreshHome?.();}catch(_){}
 }
 
 async function loadPendingIncome(showError=false){
@@ -3498,12 +3562,12 @@ function restoreInvoiceDraft(){
 window.CFR33InvoicePrefill=function(data){
   const lines=(data.lines||[]).map(x=>({description:x.description||'',qty:x.qty||'1',price:x.price||'0',vat:x.vat||''}));
   const client=data.client||{};
-  const values={invClientName:client.nombre||'',invClientTaxId:client.cif||'',invClientAddress:client.direccion||'',invClientPostalCode:client.cp||'',invClientCity:client.ciudad||'',invClientProvince:client.provincia||'',invClientPhone:client.telefono||'',invClientEmail:client.email||'',invoiceIvaPct:String(Number(data.vat)||0),invoiceDiscount:String(Number(data.discount)||0),invoiceRetention:String(Number(data.retention)||0),invoiceMixedVat:!!data.mixed,invoiceNotes:data.notes||'',invReference:data.reference?('Presupuesto: '+data.reference):'Presupuesto',invoiceManualNumber:''};
+  const values={invClientName:client.nombre||'',invClientTaxId:client.cif||'',invClientAddress:client.direccion||'',invClientPostalCode:client.cp||'',invClientCity:client.ciudad||'',invClientProvince:client.provincia||'',invClientPhone:client.telefono||'',invClientEmail:client.email||'',invoiceIvaPct:String(Number(data.vat)||0),invoiceDiscount:String(Number(data.discount)||0),invoiceRetention:String(Number(data.retention)||0),invoiceMixedVat:!!data.mixed,invoiceNotes:data.notes||'',invReference:data.referenceText?String(data.referenceText).slice(0,140):data.reference?('Presupuesto: '+data.reference):'Presupuesto',invoiceManualNumber:''};
   invoiceFormDraft={values,lines:lines.length?lines:[{description:'',qty:'1',price:'0',vat:''}],requestId:null};
   invoiceRequestId=null;
   if($('formHeader'))$('formHeader').dataset.tipo='';
   openInvoiceForm();
-  const note=$('invoiceMsg');if(note){note.className='msg ok';note.textContent='Factura preparada a partir del presupuesto. Revisa los datos fiscales del cliente y los importes: nada se ha guardado ni emitido todavía.';}
+  const note=$('invoiceMsg');if(note){note.className='msg ok';note.textContent=data.note||'Factura preparada a partir del presupuesto. Revisa los datos fiscales del cliente y los importes: nada se ha guardado ni emitido todavía.';}
 };
 // Mantener los cambios al cambiar de pestaña, sin escribir datos sensibles en localStorage.
 document.addEventListener('input',e=>{if(e.target?.closest?.('#formBody .invoiceForm'))captureInvoiceDraft();},true);
@@ -3594,7 +3658,7 @@ function openInvoiceForm(){
       <label class="cfInvoiceEmailRow"><input type="checkbox" id="invoiceEmailCopy"><span>Enviar automáticamente una copia PDF al correo del cliente al emitir (requiere autorización Gmail y confirmación del correo).</span></label>
       <button id="invoiceIssueBtn" class="save p" type="button" onclick="emitInvoice()">🧾 EMITIR FACTURA Y GENERAR PDF</button>
       <button id="invoiceSaveBtn" class="save" type="button" onclick="saveInvoice()">GUARDAR SOLO BORRADOR</button>
-      <button id="invoiceShareBtn" class="save" type="button" hidden onclick="shareSavedInvoiceDraft()">📲 COMPARTIR PDF POR WHATSAPP / EMAIL</button>
+      <button id="invoiceShareBtn" class="save" type="button" hidden onclick="shareSavedInvoiceDraft()">${window.CFWeb?.isWeb?.()?"⬇️ DESCARGAR PDF DE LA FACTURA":"📲 COMPARTIR PDF POR WHATSAPP / EMAIL"}</button>
       <button id="invoiceResendBtn" class="save" type="button" hidden onclick="resendSavedInvoiceEmail()">✉️ ENVIAR COPIA AL EMAIL DEL CLIENTE</button>
       <button id="invoiceNewBtn" class="save" type="button" hidden onclick="resetInvoiceForm()">➕ CREAR OTRA FACTURA</button>
       <button type="button" class="guideBtn cfR25ListBtn" onclick="openRecordsFiltered('facturas')">📋 VER TODAS LAS FACTURAS GUARDADAS</button>
@@ -3741,7 +3805,7 @@ async function saveInvoice(){
       const pdf=await window.CFInvoiceShare.generate(lastSavedInvoiceForShare);
       await window.CFGoogleUploads.upload(pdf.filename,'application/pdf',pdf.base64,window.CFGoogleAccount.active());
       msg.textContent+=' PDF generado y guardado en tu Google Drive.';
-    }catch(pdfErr){msg.textContent+=' No se pudo guardar el PDF: '+(pdfErr.message||pdfErr)+'. Puedes usar Compartir PDF.';}
+    }catch(pdfErr){msg.textContent+=' No se pudo guardar el PDF: '+(pdfErr.message||pdfErr)+(window.CFWeb?.isWeb?.()?'. Puedes usar el botón de descargar el PDF.':'. Puedes usar Compartir PDF.');}
     // Confirmado por Sheets: formulario nuevo, sin arriesgar un duplicado accidental.
     invoiceFormDraft=null;invoiceRequestId=null;
     await cfSuccessFeedback();
@@ -3780,6 +3844,8 @@ async function emitInvoice(){
  lastSavedInvoiceForShare={numero:issued.numeroFactura,fecha:issued.fecha,emitida:true,payload,email:cfAccountEmail(),book:window.CFGoogleAccount.active()?.id||'',mailSent:false};
  // R33: si la factura nace de un presupuesto guardado, éste pasa a «Facturado» (sin bloquear la emisión).
  try{window.CFR31Budget?.afterInvoiceIssued?.(issued.numeroFactura,payload)?.catch?.(()=>{});}catch(_){}
+ // R35: si la factura nace de un evento, el evento pasa a «facturado» (sin bloquear la emisión).
+ try{window.CFR35?.afterInvoiceIssued?.(issued.numeroFactura,payload)?.catch?.(()=>{});}catch(_){}
  msg.className='msg ok';msg.textContent='Factura '+issued.numeroFactura+' registrada. Generando PDF…';
  // Una emisión registrada no se revierte si Google Drive o Gmail fallan.
  try{
@@ -3800,8 +3866,12 @@ async function emitInvoice(){
  // Crear un formulario limpio después del éxito; conservar solo la referencia
  // al PDF emitido para permitir compartirlo sin crear otra factura.
  const issuedLabel=String(issued.numeroFactura||'');
+ // R34: openInvoiceForm() borra la referencia a la factura recién emitida y el botón de compartir/descargar decía
+ // «Guarda primero el borrador…». Se conserva (como pretendía el comentario de arriba) hasta pulsar «Crear otra factura».
+ const issuedReference=lastSavedInvoiceForShare;
  if($('formHeader'))$('formHeader').dataset.tipo='';
  openInvoiceForm();
+ lastSavedInvoiceForShare=issuedReference;
  const notification=$('invoiceMsg');if(notification){notification.className='msg ok';notification.textContent='Factura '+issuedLabel+' emitida correctamente. Formulario listo para una nueva factura.';}
  if($('invoiceShareBtn'))$('invoiceShareBtn').hidden=false;
  if($('invoiceResendBtn'))$('invoiceResendBtn').hidden=!client.email;
@@ -3828,11 +3898,12 @@ async function shareSavedInvoiceDraft(){
     if(msg){msg.className="msg err";msg.textContent="Guarda primero el borrador con la cuenta actual.";}
     return;
   }
-  if(!confirm(lastSavedInvoiceForShare.emitida?'¿Compartir la factura '+lastSavedInvoiceForShare.numero+'?':'Se va a compartir un borrador sin emitir. ¿Continuar?'))return;
+  const cfWebShare=!!window.CFWeb?.isWeb?.();
+  if(!confirm(lastSavedInvoiceForShare.emitida?(cfWebShare?'¿Descargar el PDF de la factura ':'¿Compartir la factura ')+lastSavedInvoiceForShare.numero+'?':(cfWebShare?'Se va a descargar el PDF de un borrador sin emitir. ¿Continuar?':'Se va a compartir un borrador sin emitir. ¿Continuar?')))return;
   const btn=$("invoiceShareBtn");if(btn)btn.disabled=true;
   try{
     await window.CFInvoiceShare.share(lastSavedInvoiceForShare);
-    if(msg){msg.className="msg ok";msg.textContent="Se ha abierto Compartir. Elige WhatsApp y el destinatario para enviarlo.";}
+    if(msg){msg.className="msg ok";msg.textContent=cfWebShare?"El PDF se ha descargado en la carpeta de Descargas de tu navegador.":"Se ha abierto Compartir. Elige WhatsApp y el destinatario para enviarlo.";}
   }catch(e){
     if(msg){msg.className="msg err";msg.textContent=e.message||"No se pudo compartir el borrador.";}
   }finally{if(btn)btn.disabled=false;}
@@ -4219,7 +4290,8 @@ async function openCFDocumentViewer(link){
     const fresh=window.CFGoogleAccount.active();if(!fresh||fresh.id!==owner)throw Error('La cuenta cambió.');
     response=await request(token);
    }
-   if(!response.ok)throw Error('Drive HTTP '+response.status+'. Comprueba el permiso para el documento.');
+   // R34 · Windows: Google solo deja leer con este permiso los archivos que ha creado o abierto esta misma aplicación; si no, responde 404.
+   if(!response.ok)throw Error('Drive HTTP '+response.status+'. Comprueba el permiso para el documento.'+(window.CFWeb?.isWeb?.()&&(response.status===403||response.status===404)?' Puede que lo subiera otra aplicación (por ejemplo, la del móvil) y Google no deje leerlo desde esta ventana: usa «↗ Abrir fuera» para verlo en Google Drive.':''));
    blob=await response.blob();
   }
   const type=blob.type.split(';')[0].toLowerCase();
@@ -4265,6 +4337,14 @@ function cfDocumentResetZoom(){
 async function cfDocumentPrint(){
  const status=$('cfDocumentStatus');
  if(!cfDocumentBlob){if(status)status.textContent='Todavía no se ha cargado un documento para imprimir.';return;}
+ if(window.CFWeb?.isWeb?.()){
+  // R34 · Windows: se abre en una pestaña nueva, cuyo visor ofrece imprimir (Ctrl+P). Si el navegador la bloquea, se descarga.
+  const opened=cfDocumentObjectUrl?window.open(cfDocumentObjectUrl,'_blank'):null;
+  if(opened){if(status)status.textContent='Documento abierto en una pestaña nueva: pulsa Ctrl+P para imprimir.';return;}
+  const extension=cfDocumentMime==='application/pdf'?'pdf':cfDocumentMime==='image/png'?'png':'jpg';
+  window.CFWeb.saveFile(cfDocumentBlob,'ControlFiscal_documento.'+extension,cfDocumentMime);
+  if(status)status.textContent='El navegador ha bloqueado la pestaña nueva: el documento se ha descargado.';return;
+ }
  try{
   const filesystem=window.CFFilesystem,share=window.CFShare;
   if(!filesystem?.writeFile||!share?.share)throw Error('No está disponible el menú de impresión en este dispositivo.');
@@ -4277,7 +4357,10 @@ async function cfDocumentPrint(){
  }catch(e){if(status)status.textContent='No se pudo abrir la impresión: '+(e.message||e);}
 }
 function closeCFDocumentViewer(){const wait=$('cfR26ViewerLoading');if(wait)wait.hidden=true;window.CFPdfViewer?.close();const pdfPages=$('cfPdfPages');if(pdfPages){pdfPages.classList.add('hidden');pdfPages.style.width='100%';delete pdfPages.dataset.zoom;}const modal=$('cfDocumentViewer');if(modal)modal.classList.add('hidden');const frame=$('cfDocumentFrame');if(frame)frame.removeAttribute('src');const img=$('cfDocumentImage');if(img){img.removeAttribute('src');img.classList.add('hidden');}if(cfDocumentObjectUrl){URL.revokeObjectURL(cfDocumentObjectUrl);cfDocumentObjectUrl=null;}cfDocumentBlob=null;cfDocumentMime='';cfDocumentResetZoom();}
-function cfDocumentOpenExternal(){if(!/^https:\/\//i.test(cfDocumentOriginalLink)){showToastMessage('Enlace no admitido','Solo se pueden abrir enlaces HTTPS.');return;}if(!confirm('¿Abrir este documento en el navegador externo?'))return;window.CFBrowser?.open?.({url:cfDocumentOriginalLink}).catch(e=>showToastMessage('No se pudo abrir',e.message||String(e)));}
+function cfDocumentOpenExternal(){if(!/^https:\/\//i.test(cfDocumentOriginalLink)){showToastMessage('Enlace no admitido','Solo se pueden abrir enlaces HTTPS.');return;}
+ // R34 · Windows: la app ya está en un navegador; se abre en una pestaña nueva sin preguntar (un confirm() lento haría que el navegador bloquee la ventana).
+ if(window.CFWeb?.isWeb?.()){window.open(cfDocumentOriginalLink,'_blank','noopener');return;}
+ if(!confirm('¿Abrir este documento en el navegador externo?'))return;window.CFBrowser?.open?.({url:cfDocumentOriginalLink}).catch(e=>showToastMessage('No se pudo abrir',e.message||String(e)));}
 
 function callAction(payload){
  return window.CFGoogleData.action(payload);
@@ -4362,7 +4445,7 @@ async function deleteCurrentRecord(){
    AGENDA
    ========================================================= */
 let agendaEvents=[];
-window.CFR23CalendarEvents=()=>agendaEvents.slice();
+window.CFR23CalendarEvents=()=>window.CFR35?.calendarEvents?window.CFR35.calendarEvents(agendaEvents):agendaEvents.slice();
 let agendaMonthCursor=new Date(new Date().getFullYear(),new Date().getMonth(),1);
 let agendaEditingId=null;
 let cfAgendaLoaded=false;
@@ -4441,8 +4524,9 @@ function renderAgendaUpcoming(){
   count.textContent=`${arr.length} evento${arr.length===1?"":"s"}`;
   wrap.innerHTML=arr.length?arr.slice(0,12).map(e=>{
     const map=mapsLink(e.ubicacion);
-    return `<div class="agendaCard"><div class="agendaCardTop"><div><div class="agendaCardTitle">${esc(e.evento)}</div><div class="agendaCardMeta">${formatAgendaDate(e.fecha)} · ${esc(e.horaInicio||"")}${e.horaFin?"–"+esc(e.horaFin):""}${e.ubicacion?" · "+esc(e.ubicacion):""}</div></div><div class="agendaCardTime">${esc(e.cliente||"")}</div></div>${e.llevar?`<div class="agendaCardMeta"><b>📦 Llevar:</b> ${esc(e.llevar)}</div>`:""}${e.comentarios?`<div class="agendaCardMeta"><b>📝</b> ${esc(e.comentarios)}</div>`:""}<div class="agendaCardActions"><button type="button" onclick="openAgendaEventModal('${esc(e.id)}')">EDITAR</button>${map?`<button type="button" data-cf-open-map="${esc(e.id)}">📍 MAPA</button>`:""}</div></div>`;
+    return `<div class="agendaCard"><div class="agendaCardTop"><div><div class="agendaCardTitle">${esc(e.evento)}</div><div class="agendaCardMeta">${formatAgendaDate(e.fecha)} · ${esc(e.horaInicio||"")}${e.horaFin?"–"+esc(e.horaFin):""}${e.ubicacion?" · "+esc(e.ubicacion):""}</div></div><div class="agendaCardTime">${esc(e.cliente||"")}</div></div>${e.llevar?`<div class="agendaCardMeta"><b>📦 Llevar:</b> ${esc(e.llevar)}</div>`:""}${e.comentarios?`<div class="agendaCardMeta"><b>📝</b> ${esc(e.comentarios)}</div>`:""}${window.CFR35?.cardExtras?.(e)||""}<div class="agendaCardActions"><button type="button" onclick="openAgendaEventModal('${esc(e.id)}')">EDITAR</button>${map?`<button type="button" data-cf-open-map="${esc(e.id)}">📍 MAPA</button>`:""}${window.CFR35?.cardActions?.(e)||""}</div></div>`;
   }).join(""): '<div style="padding:20px;text-align:center;color:#66717b">No hay próximos eventos.</div>';
+  try{window.CFR35?.renderAgendaPanels?.();window.CFR35?.refreshHome?.();}catch(err){console.warn("Agenda: paneles de preparación y facturación",err);}
 }
 async function loadAgenda(showError=false){
   try{const data=await callAction({accion:"listarAgenda"});agendaEvents=Array.isArray(data.eventos)?data.eventos:[];cfAgendaLoaded=true;localStorage.setItem("cf_agenda",JSON.stringify(agendaEvents));renderAgenda();cfTryOpenPendingAgendaNotification();cfScheduleEventReminders().catch(e=>console.warn('Agenda: no se han programado todos los avisos',e));}
@@ -4472,6 +4556,7 @@ function openAgendaEventModal(id=null,dateStr=null){
   $("agendaEventLocation").onchange=()=>cfShowAgendaLocationMap($("agendaEventLocation").value);
   $("agendaSyncGoogle").checked=!!(e?.googleCalendarId||localStorage.getItem('cf_agenda_calendar_optin')!=='0');
   window.CFEventTools?.onOpen(e);
+  window.CFR35?.onOpenEvent?.(e);
   modal.classList.remove("hidden");
 }
 function updateAgendaMapHint(){
@@ -4508,6 +4593,10 @@ async function saveAgendaEvent(){
  const previousEvent=agendaEvents.find(x=>String(x.id)===String(agendaEditingId));
  const obj={id:agendaEditingId||("EV-"+Date.now()+"-"+Math.floor(Math.random()*10000)),googleCalendarId:previousEvent?.googleCalendarId||'',evento:$("agendaEventName").value.trim(),fecha:$("agendaEventDate").value,horaInicio:$("agendaEventStart").value,horaFin:$("agendaEventEnd").value,cliente:$("agendaEventClient").value.trim(),ubicacion:$("agendaEventLocation").value.trim(),llevar:$("agendaEventBring").value.trim(),comentarios:$("agendaEventComments").value.trim(),reminderMinutes:$("agendaReminder").value==='none'?'none':Number($("agendaReminder").value)};
  if(!obj.evento||!obj.fecha){msg.className='msg err';msg.textContent='Indica al menos el nombre y fecha del evento.';return;}
+ // R35: preparación, aviso con antelación, precio y facturación (se conservan los datos de facturación ya guardados).
+ const cfExtra=window.CFR35?.collectEvent?.(previousEvent,obj);
+ if(cfExtra?.error){msg.className='msg err';msg.textContent=cfExtra.error;return;}
+ if(cfExtra?.fields)Object.assign(obj,cfExtra.fields);
  cfEventSavePending=true;if(button){button.disabled=true;button.textContent='GUARDANDO…';}
  // Conservar el ID incluso si la red tarda: un reintento edita el mismo evento.
  agendaEditingId=obj.id;
@@ -4533,8 +4622,10 @@ async function saveAgendaEvent(){
 }
 async function cfUpdateEventIntegrations(obj,calendarChecked){
  const notes=[];
- if(obj.reminderMinutes!=='none'){
-  try{await cfEnsureNoticePermission();await cfScheduleEventReminders();notes.push('Aviso de iPhone programado.');}
+ const cfCore=window.CFR35Core,cfHasAlert=obj.reminderMinutes!=='none'||!!(cfCore&&(cfCore.earlyDays(obj)||cfCore.prepDay(obj)));
+ // En Windows (modo web) no hay avisos en segundo plano: el evento se ve en el panel «Para preparar» de la agenda.
+ if(cfHasAlert&&!window.CFWeb?.isWeb?.()){
+  try{await cfEnsureNoticePermission();await cfScheduleEventReminders();notes.push('Avisos del móvil programados.');}
   catch(e){notes.push('No se pudo programar el aviso: '+(e.message||e));}
  }
  if(calendarChecked){
@@ -4577,21 +4668,11 @@ async function cfScheduleEventReminders(){
  const storageKey='cf_agenda_notification_ids_'+s.email;
  let old=[];try{old=JSON.parse(localStorage.getItem(storageKey)||'[]')}catch(_){old=[]}
  if(old.length)await plugin.cancel({notifications:old.map(id=>({id}))}).catch(()=>{});
- const now=Date.now(),future=now+90*86400000;const notifications=[];let serial=0;
- for(const event of agendaEvents){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(event.fecha||''))continue;
-  const hasTime=/^\d\d:\d\d$/.test(event.horaInicio||'');
-  const start=new Date(event.fecha+'T'+(hasTime?event.horaInicio+':00':'09:00:00'));
-  const before=event.reminderMinutes===undefined?60:event.reminderMinutes;
-  if(before==='none')continue;
-  const minutes=Number(before);if(!Number.isFinite(minutes)||minutes<0||minutes>43200)continue;
-  const alertAt=new Date(start.getTime()-minutes*60000);
-  if(alertAt.getTime()<=now||alertAt.getTime()>future)continue;
-  const id=700000+serial++;const loc=String(event.ubicacion||'').trim();
-  const notice=minutes===0?'El evento comienza ahora. ':minutes>=1440?'Evento dentro de '+Math.round(minutes/1440)+' día(s). ':'Evento dentro de '+minutes+' minutos. ';
-  notifications.push({id,title:'📅 '+String(event.evento||'Evento').slice(0,70),body:notice+(loc?'Ubicación: '+loc.slice(0,100)+'. Toca para ver la ruta.':'Revisa tu agenda.'),schedule:{at:alertAt},sound:cfNoticePayloadSound(),foreground:true,extra:{kind:'agenda',eventId:String(event.id||''),ownerBookId:String(s.id||'')}});
-  if(notifications.length>=40)break;
- }
+ // R35: además del aviso de siempre (minutos antes), cada evento avisa N días antes (por defecto 5) y el día en que empieza
+ // la preparación. Los avisos se ordenan por fecha: si hay más de 40 en 90 días, se programan los más cercanos.
+ const {hour,minute}=notificationTimeParts();
+ const alerts=window.CFR35Core.buildAlerts(agendaEvents,{now:Date.now(),horizonDays:window.CFR35Core.SCHEDULE_HORIZON_DAYS,time:{h:hour,m:minute},limit:40});
+ const notifications=alerts.map((alert,i)=>({id:700000+i,title:alert.title,body:alert.body,schedule:{at:alert.at,allowWhileIdle:true},sound:cfNoticePayloadSound(),foreground:true,extra:{kind:'agenda',eventId:alert.eventId,ownerBookId:String(s.id||'')}}));
  if(notifications.length)await plugin.schedule({notifications});
  localStorage.setItem(storageKey,JSON.stringify(notifications.map(x=>x.id)));
 }
@@ -4654,7 +4735,7 @@ async function cfConfirmNewInventoryType(){
 
 function openInventory(){only("inventoryPage");nav("inventory");buildInventoryCategoryControls();renderInventory();loadInventory(false);}
 async function loadInventory(showError=false){
-  try{const data=await callAction({accion:"listarInventario"});inventoryItems=Array.isArray(data.items)?data.items:[];localStorage.setItem("cf_inventory",JSON.stringify(inventoryItems));buildInventoryCategoryControls();renderInventory();await loadInventoryCategoriesFromGoogle();}
+  try{const data=await callAction({accion:"listarInventario"});inventoryItems=Array.isArray(data.items)?data.items:[];try{window.CFR35Inv?.afterLoad?.(inventoryItems);}catch(err){console.warn('Stock pendiente',err);}localStorage.setItem("cf_inventory",JSON.stringify(inventoryItems));buildInventoryCategoryControls();renderInventory();await loadInventoryCategoriesFromGoogle();}
   catch(e){try{inventoryItems=JSON.parse(localStorage.getItem("cf_inventory")||"[]")}catch(_){inventoryItems=[]}buildInventoryCategoryControls();renderInventory();if(showError)showToastMessage("Sin conexión","No se pudo cargar el inventario.");}
 }
 function cfUpdateInventoryButtons(){
@@ -4695,9 +4776,19 @@ async function saveInventoryItem(){
   if(!obj.articulo){msg.className="msg err";msg.textContent="Indica el nombre del material.";return;}
   if(!obj.categoria||obj.categoria==="__new__"){msg.className="msg err";msg.textContent="Crea o selecciona un tipo de material antes de guardar.";return;}
   saveInventoryCategories([...getInventoryCategories(),obj.categoria]);msg.className="msg";msg.textContent="Guardando...";
-  try{await callAction({accion:"guardarInventario",item:JSON.stringify(obj)});await loadInventory(false);await cfSuccessFeedback();msg.className="msg ok";msg.textContent="Material guardado ✓";showToastMessage("Material guardado",`${obj.articulo} · ${obj.categoria}`);setTimeout(closeInventoryModal,350);}catch(e){msg.className="msg err";msg.textContent=e.message||"No se pudo guardar el material.";}
+  try{
+    if(window.CFR35Inv){
+      // Lo escaneado y aún sin enviar se envía antes; la ficha conserva el código y los campos que no están en el formulario.
+      await window.CFR35Inv.settle();
+      const previous=inventoryEditingId?inventoryItems.find(x=>String(x.id)===String(inventoryEditingId)):null;
+      Object.assign(obj,{...window.CFR35Inv.carryOver(previous),...obj});
+      const waiting=window.CFR35Inv.pendingFor(obj.id);if(waiting)obj.cantidad=Math.max(0,obj.cantidad-waiting);
+      obj.codigo=await window.CFR35Inv.assignCode(previous,obj);
+    }
+    await callAction({accion:"guardarInventario",item:JSON.stringify(obj)});await loadInventory(false);await cfSuccessFeedback();msg.className="msg ok";msg.textContent="Material guardado ✓";showToastMessage("Material guardado",`${obj.articulo} · ${obj.categoria}`);setTimeout(closeInventoryModal,350);}catch(e){msg.className="msg err";msg.textContent=e.message||"No se pudo guardar el material.";}
 }
 async function adjustInventory(id,delta){
+  if(window.CFR35Inv?.adjust){window.CFR35Inv.adjust(id,delta);return;}   // R35: cambio al instante y envío agrupado con reintentos
   const current=inventoryItems.find(x=>String(x.id)===String(id));if(!current)return;const before={...current};const updated={...current,cantidad:Math.max(0,(Number(current.cantidad)||0)+Number(delta||0))};const idx=inventoryItems.findIndex(x=>String(x.id)===String(id));if(idx<0)return;inventoryItems[idx]=updated;localStorage.setItem("cf_inventory",JSON.stringify(inventoryItems));renderInventory();
   try{await callAction({accion:"guardarInventario",item:JSON.stringify(updated)});await loadInventory(false);}catch(err){inventoryItems[idx]=before;localStorage.setItem("cf_inventory",JSON.stringify(inventoryItems));renderInventory();showToastMessage("Error",err.message||"No se pudo actualizar el stock.");}
 }
@@ -4748,6 +4839,7 @@ function renderLatest(){
   $("latest").innerHTML=records.length
     ?records.filter(r=>!r.archivada).slice(0,4).map(row).join("")
     :'<div style="padding:22px;text-align:center;color:#66717b">Todavía no hay registros</div>';
+  try{window.CFR35?.refreshHome?.();}catch(_){}
 }
 
 function openArchivedInvoices(){
@@ -4780,13 +4872,13 @@ function cfSyncNotificationControls(){
  if(check)check.checked=cfDailyReminderEnabled();
  if(sound)sound.value=cfSelectedNoticeSound();
 }
-async function nativeLocalNotifications(){return window.CFLocalNotifications||window.Capacitor?.Plugins?.LocalNotifications||window.__CF_NATIVE_SECURITY__?.LocalNotifications||null;}
+async function nativeLocalNotifications(){if(window.CFWeb?.isWeb?.())return null;return window.CFLocalNotifications||window.Capacitor?.Plugins?.LocalNotifications||window.__CF_NATIVE_SECURITY__?.LocalNotifications||null;}
 async function cfEnsureNoticePermission(){
  const p=await nativeLocalNotifications();
- if(!p)throw Error('Plugin de notificaciones no disponible; reinstala la IPA completa.');
+ if(!p)throw Error(window.CFWeb?.isWeb?.()?'Los avisos solo están disponibles en la app del móvil.':'Plugin de notificaciones no disponible; reinstala la app completa (IPA en iPhone, APK en Android).');
  let perm=await p.checkPermissions();
  if(perm.display!=='granted')perm=await p.requestPermissions();
- if(perm.display!=='granted')throw Error('iOS no ha autorizado las notificaciones. Actívalas en Ajustes del iPhone → Control Fiscal → Notificaciones.');
+ if(perm.display!=='granted')throw Error((window.Capacitor?.getPlatform?.()==='android'?'Android no ha autorizado las notificaciones. Actívalas en Ajustes → Aplicaciones → Control Fiscal → Notificaciones.':'iOS no ha autorizado las notificaciones. Actívalas en Ajustes del iPhone → Control Fiscal → Notificaciones.'));
  return p;
 }
 async function refreshNotificationStatus(){
@@ -5349,7 +5441,7 @@ function updateSummary(){
 function getActiveScrollContainer(){
   const form=$('formPage');
   if(form && !form.classList.contains('hidden')) return $('formBody');
-  const ids=['home','summaryPage','recordsPage','settingsPage','agendaPage','inventoryPage','cfR26MovementsPage'];
+  const ids=['home','summaryPage','recordsPage','settingsPage','agendaPage','inventoryPage','cfR26MovementsPage','cfR35PendingPage'];
   for(const id of ids){
     const sec=$(id);
     if(sec && !sec.classList.contains('hidden')) return sec.querySelector('.page');
@@ -5703,6 +5795,13 @@ async function securityStart(){
 
   const biometricButton=$("securityBiometricBtn");
   const pinButton=$("securityPinBtn");
+  if(window.CFWeb?.isWeb?.()){
+    // R34 · Windows: no hay Face ID; se pide directamente el código de 4 cifras.
+    showPinUnlock();
+    if(biometricButton) biometricButton.style.display="none";
+    if(pinButton) pinButton.style.display="none";
+    return;
+  }
   if(biometricButton){ biometricButton.style.display="block"; biometricButton.disabled=true; }
   if(pinButton) pinButton.style.display="block";
 
@@ -5736,7 +5835,7 @@ async function sendCFSupport(){
  if(status)status.textContent=(window.CFi18n?.t('Enviando sugerencia a los desarrolladores…')||'Enviando sugerencia a los desarrolladores…');
  try{
   if(!window.CFFeedback?.send)throw Error('No se ha cargado el sistema de sugerencias.');
-  const response=await window.CFFeedback.send({kind,message,allowReply:!!$('cfSupportReplyConsent')?.checked,appVersion:'UI76-20261215-R33'});
+  const response=await window.CFFeedback.send({kind,message,allowReply:!!$('cfSupportReplyConsent')?.checked,appVersion:'UI76-20261215-R35'});
   if(!response?.id)throw Error('Google Cloud no ha confirmado el envío.');
   if(status)status.textContent='✅ '+(window.CFi18n?.t('Sugerencia enviada a los desarrolladores.')||'Sugerencia enviada a los desarrolladores.');
   if($('cfSupportText'))$('cfSupportText').value='';
@@ -5880,6 +5979,7 @@ renderInventory=function(){
     card.querySelector('.stockHead > div')?.prepend(img);
   }
  });
+ try{window.CFR35Inv?.decorateList?.();}catch(err){console.warn('Códigos del inventario',err);}
 };
 const cfV76OpenInventoryModal=openInventoryModal;
 openInventoryModal=function(id=null){
@@ -5890,6 +5990,8 @@ openInventoryModal=function(id=null){
  if($('cfInventoryPhotoUpload'))$('cfInventoryPhotoUpload').value='';
  if($('cfInventoryPhotoStatus'))$('cfInventoryPhotoStatus').textContent=item?.imagenUrl?'Imagen anterior conservada.':'';
  const pic=$('cfInventoryPhotoPreview');if(pic){const drive=cfDrivePhotoId(item?.imagenUrl);pic.src=drive?'control-fiscal-logo.jpg':cfSafeCommonsImage(item?.imagenUrl)||'';pic.hidden=!pic.src;if(drive)cfLoadPrivateInventoryPhoto(pic,item.imagenUrl,window.CFGoogleAccount?.active()?.id);}
+ if($('cfR35PhotoCamera'))$('cfR35PhotoCamera').value='';
+ try{window.CFR35Inv?.onOpenItem?.(item);}catch(err){console.warn('Código del artículo',err);}
 };
 let cfInventorySelectedPhoto=null;
 function cfSafeCommonsImage(url){
@@ -6006,16 +6108,18 @@ function cfUseCustomImageUrl(){
 }
 async function cfSelectInventoryPhotoFile(input){
  const status=$('cfInventoryPhotoStatus'),file=input?.files?.[0];if(!file)return;
- if(!/^image\/(png|jpeg)$/.test(file.type)||file.size>1024*1024){status.textContent='Elige JPG/PNG de hasta 1 MB.';return;}
- const img=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=reject;reader.readAsDataURL(file);});
- const info=window.CFGoogleAccount?.active();if(!info){status.textContent='Conecta Google primero.';return;}
- status.textContent='Guardando imagen en tu Drive personal…';
+ const info=window.CFGoogleAccount?.active();if(!info){status.textContent='Conecta Google primero.';input.value='';return;}
  try{
-  const url=await window.CFGoogleUploads.upload('material_'+Date.now()+'.'+(file.type==='image/png'?'png':'jpg'),file.type,img.split(',')[1],info);
-  cfInventorySelectedPhoto={url,source:'drive-personal',license:'propia',localPreview:img};
-  $('cfInventoryPhotoPreview').src=img;$('cfInventoryPhotoPreview').hidden=false;
-  status.textContent='Imagen subida. Quedará enlazada al artículo al guardarlo.';
+  status.textContent='Preparando la foto…';
+  // R35: la foto se reduce a 1024 px como máximo y se guarda como JPEG; el móvil puede entregar fotos de 5–10 MB o en HEIC.
+  const photo=await window.CFR35Inv.preparePhoto(file);
+  status.textContent='Guardando imagen en tu Drive personal…';
+  const url=await window.CFGoogleUploads.upload('material_'+Date.now()+'.jpg',photo.mime,photo.base64,info);
+  cfInventorySelectedPhoto={url,source:'drive-personal',license:'propia',localPreview:photo.dataUrl};
+  $('cfInventoryPhotoPreview').src=photo.dataUrl;$('cfInventoryPhotoPreview').hidden=false;
+  status.textContent='Foto lista ('+Math.round(photo.bytes/1024)+' KB). Quedará enlazada al artículo al guardarlo.';
  }catch(e){status.textContent='No se ha podido guardar la imagen: '+(e.message||e);}
+ finally{try{input.value='';}catch(_){/* algunos navegadores no dejan limpiar el campo */}}
 }
 
 // R20: acceso restringido a listas ya cargadas, sin exponer tokens ni Drive.
@@ -6096,7 +6200,24 @@ startAccountSystem();
       <div class="field"><label>Ubicación</label><input id="invItemLocation" class="input" placeholder="Ubicación o zona de almacenamiento"></div>
       <div class="field"><label>Estado</label><select id="invItemStatus" class="select"><option>Disponible</option><option>En reparación</option><option>No disponible</option></select></div>
       <div class="field full"><label>Notas</label><textarea id="invItemNotes" class="textarea" placeholder="Opcional"></textarea></div>
+      <div class="field full cfR35CodeBox" id="cfR35CodeBox"><label>Código de estantería</label>
+        <div class="cfR35CodeRow">
+          <div id="cfR35CodePreview" class="cfR35CodePreview" aria-live="polite"></div>
+          <div class="cfR35CodeSide">
+            <div id="cfR35CodeText" class="cfR35CodeText"></div>
+            <select id="cfR35CodeKind" class="select" aria-label="Tipo de código"><option value="qr">QR</option><option value="dm">DataMatrix</option><option value="c128">Código de barras</option></select>
+            <button id="cfR35CodePrint" class="guideBtn" type="button" hidden onclick="window.CFR35Inv?.openLabels(window.CFR35Inv.currentItemId())">🏷️ ETIQUETA DE ESTE ARTÍCULO</button>
+          </div>
+        </div>
+        <small class="settingsHint">El código se crea solo al guardar el artículo y no cambia. Imprime la etiqueta y pégala en la estantería: al escanearla con el móvil se resta una unidad del stock (o se suma, si antes escaneas la hoja SUMAR).</small>
+      </div>
       <div class="field full cfInventoryPhoto"><label>Imagen del artículo (opcional)</label>
+        <div class="cfR35PhotoButtons">
+          <button class="guideBtn" type="button" id="cfR35PhotoCameraBtn" data-cf-native-only onclick="window.CFR35Inv?.pickPhoto('camera')">📷 HACER FOTO</button>
+          <button class="guideBtn" type="button" id="cfR35PhotoGalleryBtn" onclick="window.CFR35Inv?.pickPhoto('gallery')">🖼️ ELEGIR FOTO DEL DISPOSITIVO</button>
+        </div>
+        <input id="cfR35PhotoCamera" type="file" accept="image/*" capture="environment" hidden onchange="cfSelectInventoryPhotoFile(this)">
+        <small class="settingsHint">La foto se reduce y se guarda en tu Drive personal. Puedes hacerla con la cámara o elegir una que ya tengas.</small>
         <p class="settingsHint">Busca imágenes de fuentes abiertas y elige la del modelo correcto. Google Imágenes se puede abrir para localizar y guardar una fotografía en el teléfono. Si no aparece, puedes elegir un archivo propio.</p>
         <button class="guideBtn" type="button" onclick="cfFindInventoryPhotos()">🖼️ VER GALERÍA DE FOTOGRAFÍAS</button>
         <small class="settingsHint">La galería muestra imágenes de Openverse y Wikimedia Commons que puedes seleccionar sin salir de Control Fiscal. Por licencias y seguridad, Control Fiscal no extrae fotografías automáticamente de Google. Google no ofrece su buscador de imágenes a apps nuevas mediante una API pública. Para modelos comerciales sin resultados, sube una foto propia del producto.</small>
@@ -6106,13 +6227,72 @@ startAccountSystem();
           <button type="button" class="guideBtn" onclick="cfUseCustomImageUrl()">USAR ESTA FOTO</button>
           <small class="settingsHint">Después de buscar en Google Imágenes, puedes copiar una URL directa a una foto autorizada. La imagen debe tener permiso de uso y el enlace puede caducar. Es preferible guardarla en Fotos y subirla al Drive personal.</small>
         </div>
-        <input id="cfInventoryPhotoUpload" class="input" type="file" accept="image/jpeg,image/png" onchange="cfSelectInventoryPhotoFile(this)">
+        <input id="cfInventoryPhotoUpload" type="file" accept="image/*" hidden onchange="cfSelectInventoryPhotoFile(this)">
         <img id="cfInventoryPhotoPreview" class="cfInventoryPhotoPreview" alt="Vista previa del producto" hidden>
         <div id="cfInventoryPhotoStatus" class="settingsHint" role="status"></div>
       </div>
     </div>
     <button id="inventorySaveBtn" class="save y" type="button">GUARDAR MATERIAL</button>
     <div id="inventoryMsg" class="msg"></div>
+  </div>
+</div>
+
+<div id="cfR35ScanModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Escáner de inventario">
+  <div class="modalCard cfR35Scan">
+    <button class="modalClose" type="button" id="cfR35ScanClose" onclick="window.CFR35Inv?.closeScan()" aria-label="Cerrar el escáner">×</button>
+    <div class="modalTitle">📷 Escáner de inventario</div>
+    <div id="cfR35ScanBanner" class="cfR35Banner restar" role="status" aria-live="polite"></div>
+    <div class="cfR35VideoBox">
+      <video id="cfR35ScanVideo" class="cfR35Video" playsinline muted></video>
+      <div id="cfR35ScanOff" class="cfR35VideoOff" hidden></div>
+      <button id="cfR35ScanTorch" type="button" class="cfR35Torch" hidden aria-label="Linterna">🔦</button>
+    </div>
+    <div class="cfR35Mode" role="group" aria-label="Modo del escáner">
+      <button type="button" data-mode="restar" class="active">➖ RESTAR</button>
+      <button type="button" data-mode="sumar">➕ SUMAR</button>
+    </div>
+    <div id="cfR35ScanResult" class="cfR35Banner" hidden role="status" aria-live="polite"></div>
+    <div class="cfR35Options">
+      <label>Unidades por lectura <select id="cfR35ScanQty" class="select"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option><option value="10">10</option></select></label>
+      <label class="cfR35Check"><input id="cfR35ScanOnce" type="checkbox"> Después de sumar una lectura, volver a RESTAR</label>
+      <label class="cfR35Check"><input id="cfR35ScanSound" type="checkbox" checked> Sonido y vibración</label>
+    </div>
+    <div class="cfR35Wedge">
+      <label for="cfR35ScanManual">Código escrito o de un lector USB</label>
+      <input id="cfR35ScanManual" class="input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CF-XXXXXX · CF-SUMAR · CF-RESTAR">
+    </div>
+    <div id="cfR35ScanMissing" class="cfR35InvHint" hidden><span></span><button type="button" data-cf-r35-assign>ASIGNAR CÓDIGOS</button></div>
+    <div id="cfR35ScanSync" class="settingsHint cfR35Sync" role="status"></div>
+    <div id="cfR35ScanLog" class="cfR35Log"></div>
+    <small class="settingsHint">Por defecto cada lectura RESTA unidades. Para reponer, escanea primero el código SUMAR y después los artículos; con RESTAR vuelves a quitar. Los cambios se ven al instante y se envían juntos a Google Sheets.</small>
+  </div>
+</div>
+
+<div id="cfR35LabelsModal" class="modal hidden" onclick="if(event.target===this)window.CFR35Inv?.closeLabels()">
+  <div class="modalCard cfR35Labels">
+    <button class="modalClose" type="button" onclick="window.CFR35Inv?.closeLabels()" aria-label="Cerrar">×</button>
+    <div class="modalTitle">🏷️ Etiquetas para las estanterías</div>
+    <div id="cfR35LabMissing" class="cfR35InvHint" hidden><span></span><button type="button" data-cf-r35-assign>ASIGNAR CÓDIGOS</button></div>
+    <div class="inventoryModalGrid">
+      <div class="field"><label>Tipo de código</label><select id="cfR35LabKind" class="select"><option value="qr">QR (el más fácil de leer)</option><option value="dm">DataMatrix (muy compacto)</option><option value="c128">Código de barras (Code 128)</option></select></div>
+      <div class="field"><label>Hoja o etiqueta</label><select id="cfR35LabPreset" class="select"></select></div>
+      <div class="field"><label>Copias de cada una</label><select id="cfR35LabCopies" class="select"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></div>
+      <div class="field cfR35LabChecks"><label>Texto en la etiqueta</label>
+        <label class="cfR35Check"><input type="checkbox" id="cfR35LabName" checked> Nombre</label>
+        <label class="cfR35Check"><input type="checkbox" id="cfR35LabCode" checked> Código</label>
+        <label class="cfR35Check"><input type="checkbox" id="cfR35LabPlace" checked> Ubicación</label>
+      </div>
+      <div class="field full"><label>Artículos</label>
+        <input id="cfR35LabSearch" class="input" placeholder="Buscar por nombre, tipo o ubicación" autocomplete="off">
+        <div class="cfR35LabBtns"><button type="button" class="guideBtn" onclick="window.CFR35Inv?.labelsAll(true)">TODOS</button><button type="button" class="guideBtn" onclick="window.CFR35Inv?.labelsAll(false)">NINGUNO</button></div>
+        <div id="cfR35LabList" class="cfR35LabelList"></div>
+      </div>
+    </div>
+    <div id="cfR35LabSummary" class="settingsHint" role="status"></div>
+    <button id="cfR35LabPrint" class="save y" type="button" onclick="window.CFR35Inv?.printLabels()">CREAR PDF DE ETIQUETAS</button>
+    <button id="cfR35LabControl" class="guideBtn" type="button" onclick="window.CFR35Inv?.printControlSheet()">🔀 HOJA DE CONTROL «SUMAR / RESTAR»</button>
+    <div id="cfR35LabMsg" class="msg"></div>
+    <small class="settingsHint">Imprime el PDF al 100 % (sin «ajustar a la página») para que los códigos mantengan su tamaño. Un código de al menos 2 cm de lado se lee bien con cualquier móvil.</small>
   </div>
 </div>
 
@@ -6125,7 +6305,29 @@ startAccountSystem();
       <div class="field"><label>Fecha</label><input id="agendaEventDate" class="input" type="date"></div>
       <div class="field"><label>Hora de inicio</label><input id="agendaEventStart" class="input" type="time"></div>
       <div class="field"><label>Hora de fin</label><input id="agendaEventEnd" class="input" type="time"></div>
-      <div class="field full"><label for="agendaReminder">Avisarme en el iPhone</label><select id="agendaReminder" class="select cfReminderChoice"><option value="none">Sin recordatorio</option><option value="0">Al empezar el evento</option><option value="15">15 minutos antes</option><option value="30">30 minutos antes</option><option value="60" selected>1 hora antes</option><option value="120">2 horas antes</option><option value="1440">1 día antes</option><option value="2880">2 días antes</option></select><small class="settingsHint">Requiere permitir notificaciones. El aviso se guarda con cada evento; no depende de sincronizar Google Calendar.</small></div>
+      <div class="field full"><label for="agendaReminder">Avisarme en el móvil (iPhone o Android)</label><select id="agendaReminder" class="select cfReminderChoice"><option value="none">Sin recordatorio</option><option value="0">Al empezar el evento</option><option value="15">15 minutos antes</option><option value="30">30 minutos antes</option><option value="60" selected>1 hora antes</option><option value="120">2 horas antes</option><option value="1440">1 día antes</option><option value="2880">2 días antes</option></select><small class="settingsHint">Requiere permitir notificaciones. El aviso se guarda con cada evento; no depende de sincronizar Google Calendar.</small></div>
+      <div class="field full cfEventBox cfR35Box" id="cfR35PlanBox">
+        <label>🛠 Preparación del evento</label>
+        <div class="cfR35Two">
+          <div class="field"><label for="agendaPrepDate">Fecha de preparación</label><input id="agendaPrepDate" class="input" type="date"></div>
+          <div class="field" data-cf-native-only><label for="agendaEarlyNotice">Avisarme con antelación</label><select id="agendaEarlyNotice" class="select"><option value="none">Sin aviso previo</option><option value="1">1 día antes</option><option value="2">2 días antes</option><option value="3">3 días antes</option><option value="5" selected>5 días antes</option><option value="7">7 días antes</option><option value="10">10 días antes</option><option value="14">14 días antes</option></select></div>
+        </div>
+        <div id="agendaPrepHint" class="settingsHint cfR35Hint" role="status"></div>
+        <small class="settingsHint">La fecha de preparación es el primer día que necesitas estar libre: se marca en el calendario y el móvil te avisa ese día. El aviso con antelación llega a la hora que elegiste en Ajustes (por defecto, las 09:00).</small>
+        <small class="settingsHint cfR35WebNote">En Windows no hay avisos en segundo plano: los eventos por preparar aparecen en la agenda y en Pendientes. Los avisos suenan en el iPhone o Android donde tengas la app.</small>
+      </div>
+      <div class="field full cfEventBox cfR35Box" id="cfR35MoneyBox">
+        <label>💶 Precio y facturación</label>
+        <div class="cfR35Two">
+          <div class="field"><label for="agendaPrice">Precio acordado (€)</label><input id="agendaPrice" class="input" inputmode="decimal" autocomplete="off" placeholder="Sin precio todavía"></div>
+          <div class="field"><label for="agendaPriceVat">IVA</label><select id="agendaPriceVat" class="select"><option value="21" selected>21 %</option><option value="10">10 %</option><option value="4">4 %</option><option value="0">0 % (exento)</option></select></div>
+        </div>
+        <label class="cfR35Check" for="agendaPriceIncl"><input id="agendaPriceIncl" type="checkbox"><span>El precio ya incluye el IVA</span></label>
+        <div id="agendaMoneyHint" class="settingsHint cfR35Hint" role="status"></div>
+        <label class="cfR35Check" for="agendaBilled"><input id="agendaBilled" type="checkbox"><span>Ya está facturado</span></label>
+        <div class="field" id="agendaBillNumberField" hidden><label for="agendaBillNumber">Número de factura (opcional)</label><input id="agendaBillNumber" class="input" maxlength="60" placeholder="Por ejemplo CF-2026-0042"></div>
+        <button type="button" class="guideBtn" id="agendaInvoiceBtn">🧾 FACTURAR ESTE EVENTO</button>
+      </div>
       <div class="field"><label>Cliente / contacto</label><input id="agendaEventClient" class="input" placeholder="Opcional"></div>
       <div class="field full"><label>Ubicación</label><input id="agendaEventLocation" class="input" placeholder="Dirección o lugar del evento"></div>
       <div class="field full"><label>Qué tengo que llevar (notas adicionales)</label><textarea id="agendaEventBring" class="textarea" placeholder="Materiales, documentos o elementos adicionales"></textarea></div>
@@ -6395,7 +6597,11 @@ body.lightTheme .cfR25IndependentTotals strong{color:#111820}
 <script src="cf-r26-features.js"></script>
 <link rel="stylesheet" href="cf-r31-budget.css">
 <link rel="stylesheet" href="cf-r33.css">
+<link rel="stylesheet" href="cf-r35.css">
+<link rel="stylesheet" href="cf-web.css">
 <script src="cf-r31-budget.js"></script>
 <script src="cf-r33-features.js"></script>
+<script src="cf-r35-core.js"></script>
+<script src="cf-r35-features.js"></script><script src="cf-r35-inventory.js"></script>
 </body>
 </html>

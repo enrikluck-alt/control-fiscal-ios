@@ -15,10 +15,18 @@ let xml = fs.readFileSync(manifest,'utf8');
 const permissions = [
   'android.permission.INTERNET',
   'android.permission.POST_NOTIFICATIONS',
+  // R35: escáner de códigos QR / de barras y foto de cada artículo. El WebView de Capacitor pide este permiso al abrir la cámara.
+  'android.permission.CAMERA',
 ];
 for (const name of permissions) {
   if (!xml.includes(`android:name="${name}"`)) {
     xml = xml.replace(/<application\b/, `    <uses-permission android:name="${name}" />\n    <application`);
+  }
+}
+// La cámara no es obligatoria: sin ella la app se instala igual (tabletas, Chromebooks) y el código se puede escribir a mano.
+for (const feature of ['android.hardware.camera', 'android.hardware.camera.autofocus']) {
+  if (!xml.includes(`android:name="${feature}"`)) {
+    xml = xml.replace(/<application\b/, `    <uses-feature android:name="${feature}" android:required="false" />\n    <application`);
   }
 }
 // Evita reescribir permisos existentes del proyecto o solicitar lectura íntegra de la agenda.
@@ -64,4 +72,4 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 } else {
   console.warn('AVISO: MainActivity.java no encontrada en la ruta esperada; revísala en Android Studio.');
 }
-console.log('Manifest Android actualizado (Internet y notificaciones; sin acceso completo a contactos).');
+console.log('Manifest Android actualizado (Internet, notificaciones y cámara opcional; sin acceso completo a contactos).');

@@ -13,6 +13,7 @@ root.cfNativeDeadline=deadline;
 const methods=['checkPermissions','requestPermissions','schedule','cancel','getPending','getDeliveredNotifications','addListener'];
 const cached=new WeakMap();
 root.nativeLocalNotifications=async function(){
+ if(root.CFWeb?.isWeb?.())return null; // R34 · en el navegador no hay avisos del móvil
  const raw=root.CFLocalNotifications||root.Capacitor?.Plugins?.LocalNotifications||root.__CF_NATIVE_SECURITY__?.LocalNotifications;
  if(!raw)return null;
  if(cached.has(raw))return cached.get(raw);
@@ -24,7 +25,7 @@ root.nativeLocalNotifications=async function(){
 };
 root.cfEnsureNoticePermission=async function(){
  const p=await root.nativeLocalNotifications();
- if(!p)throw Error('Falta el componente nativo de notificaciones. Reinstala una IPA que incluya LocalNotifications.');
+ if(!p)throw Error(root.CFWeb?.isWeb?.()?'Los avisos solo están disponibles en la app del móvil.':'Falta el componente nativo de notificaciones. Reinstala una IPA que incluya LocalNotifications.');
  let permission;
  try{permission=await p.checkPermissions();}
  catch(e){ // Diagnostic: try the explicit request if the first native callback hangs.
@@ -32,7 +33,7 @@ root.cfEnsureNoticePermission=async function(){
   try{permission=await p.requestPermissions();}catch(other){throw Error('iOS no respondió a la comprobación ni a la solicitud de permisos. '+(other.message||other));}
  }
  if(permission?.display!=='granted')permission=await p.requestPermissions();
- if(permission?.display!=='granted')throw Error('iOS no ha concedido las notificaciones. Si ya rechazaste el permiso, iOS no vuelve a mostrar el cuadro: actívalo manualmente en Ajustes del iPhone → Control Fiscal → Notificaciones.');
+ if(permission?.display!=='granted')throw Error(root.Capacitor?.getPlatform?.()==='android'?'Android no ha concedido las notificaciones. Si ya rechazaste el permiso, el sistema no vuelve a mostrar el cuadro: actívalo manualmente en Ajustes → Aplicaciones → Control Fiscal → Notificaciones.':'iOS no ha concedido las notificaciones. Si ya rechazaste el permiso, iOS no vuelve a mostrar el cuadro: actívalo manualmente en Ajustes del iPhone → Control Fiscal → Notificaciones.');
  return p;
 };
 // Explicit UI diagnostics: never remain forever in "comprobando".

@@ -11,6 +11,39 @@ const ISSUED_TAB='CF_Facturas_Emitidas',ISSUED_DOC_TAB='CF_Facturas_Documentos',
 const PAYMENT_TAB='CF_EstadosCobro',PAYMENT_MARK='CF_ESTADO_COBRO_1';
 const has=v=>v!==undefined&&v!==null&&String(v)!=='';
 const num=v=>Number(v)||0;
+const round3=v=>Math.round(v*1000)/1000;
+/* Código de estantería: CF- y seis caracteres sin I, L, O ni U (se confunden al leer o imprimir). */
+const CODE_RE=/^CF-[0-9A-HJKMNP-TV-Z]{6}$/;
+const canonCode=v=>String(v??'').toUpperCase().replace(/[^0-9A-Z]/g,'');
+function productCode(v){const c=canonCode(v);const out=c.length===8&&c.startsWith('CF')?'CF-'+c.slice(2):'';return CODE_RE.test(out)?out:'';}
+const DAY_RE=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+/* Campos nuevos de la agenda (R35): preparación, aviso previo, precio y facturación. Si faltan, el evento sigue siendo válido. */
+function cleanEvent(x){
+ const day=String(x.fecha||'').slice(0,10);
+ if(has(x.preparacion)){
+  const d=String(x.preparacion).slice(0,10);
+  if(!DAY_RE.test(d))throw Error('La fecha de preparación no es válida.');
+  if(DAY_RE.test(day)&&d>day)throw Error('La preparación no puede ser posterior al día del evento.');
+  x.preparacion=d;
+ }else delete x.preparacion;
+ if(has(x.avisoPrevioDias)){
+  if(String(x.avisoPrevioDias)==='none')x.avisoPrevioDias='none';
+  else{const n=Number(x.avisoPrevioDias);if(!Number.isInteger(n)||n<1||n>28)throw Error('El aviso previo debe ser de 1 a 28 días.');x.avisoPrevioDias=n;}
+ }else delete x.avisoPrevioDias;
+ if(has(x.precio)){
+  const n=Number(String(x.precio).replace(',','.'));
+  if(!Number.isFinite(n)||n<0||n>10000000)throw Error('El precio del evento no es válido.');
+  x.precio=Math.round(n*100)/100;
+ }else delete x.precio;
+ if(has(x.precioIva)){
+  const n=Number(x.precioIva);
+  if(![21,10,4,0].includes(n))throw Error('El IVA del evento debe ser 21, 10, 4 o 0 %.');
+  x.precioIva=n;
+ }else delete x.precioIva;
+ for(const f of ['precioIvaIncluido','facturado'])if(f in x){if(has(x[f]))x[f]=x[f]===true||x[f]==='true'||x[f]===1||x[f]==='1';else delete x[f];}
+ for(const [f,max] of [['facturaNumero',60],['facturadoEn',30]])if(f in x){const v=has(x[f])?String(x[f]).trim().slice(0,max):'';if(v)x[f]=v;else delete x[f];}
+ return x;
+}
 const now=()=>new Date().toISOString();
 const ident=p=>p+'-'+(root.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2));
 const parseJSON=(s,f={})=>{try{return typeof s==='string'?JSON.parse(s):s??f;}catch{return f;}};
@@ -20,7 +53,8 @@ function session(){const s=root.CFGoogleAccount?.active();if(!s?.token||!s.id)th
 function check(s){const current=root.CFGoogleAccount?.active();if(!current||current.email!==s.email||current.id!==s.id)throw Error('La cuenta ha cambiado. No se aplicaron los datos de otra sesión.');if(current.token!==s.token)s.token=current.token;}
 async function api(s,path,method='GET',data){check(s);const result=await root.CFGoogleAccount.http(API+encodeURIComponent(s.id)+path,method,data,s.token);check(s);return result;}
 async function read(s,tab){const r=await api(s,'/values/'+range(tab));return Array.isArray(r.values)?r.values:[];}
-async function append(s,tab,row){return api(s,'/values/'+range(tab,'A:C')+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS','POST',{values:[row]});}
+async function appendRows(s,tab,rows){return api(s,'/values/'+range(tab,'A:C')+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS','POST',{values:rows});}
+async function append(s,tab,row){return appendRows(s,tab,[row]);}
 const missing=e=>/Unable to parse range|not found|does not exist|Cannot find range|HTTP 400/i.test(String(e.message||e));
 async function maybeRead(s,tab){try{return await read(s,tab);}catch(e){if(missing(e))return [];throw e;}}
 function legacy(tab,r,idx){
@@ -92,10 +126,21 @@ async function revision(s,tab,key,data,deleted=false){
  for(const k of Object.keys(target))if(k.startsWith('_'))delete target[k];
  await append(s,LEDGER,[MARK,key,JSON.stringify({key,tab,deleted,data:target,at:now()})]);
 }
-async function upsert(s,tab,obj,key='id',match){
+/* Varios cambios en una sola petición (las filas se añaden juntas, o ninguna). */
+async function revisions(s,tab,list){
+ const rows=list.map(({key,data})=>{
+  if(!key)throw Error('No se puede actualizar un registro sin identificador.');
+  const target=data&&typeof data==='object'?{...data}:{};
+  for(const k of Object.keys(target))if(k.startsWith('_'))delete target[k];
+  return [MARK,key,JSON.stringify({key,tab,deleted:false,data:target,at:now()})];
+ });
+ if(rows.length)await appendRows(s,LEDGER,rows);
+}
+async function upsert(s,tab,obj,key='id',match,validate){
  const known=await items(s,tab);
  const found=known.find(x=>match?match(x):has(obj[key])&&String(x[key]||'')===String(obj[key]));
  const value={...obj};for(const field of Object.keys(value))if(field.startsWith('_'))delete value[field];
+ if(validate)validate(known,found,value);
  const recordKey=found?._key||ident('new');
  await revision(s,tab,recordKey,value);
  return recordKey;
@@ -395,12 +440,71 @@ async function action(p){
  }
  case 'listarInventario':return {ok:true,items:await items(s,'Inventario')};
  case 'guardarInventario':{
-  const x=parseJSON(p.item);if(!x.articulo)throw Error('Indica un artículo.');if(!x.id)x.id=ident('INV');await upsert(s,'Inventario',x);return {ok:true,id:x.id};
+  const x=parseJSON(p.item);if(!x.articulo)throw Error('Indica un artículo.');if(!x.id)x.id=ident('INV');
+  if(has(x.codigo)){
+   x.codigo=productCode(x.codigo);if(!x.codigo)throw Error('El código del artículo no es válido.');
+  }
+  await upsert(s,'Inventario',x,'id',undefined,(known,found)=>{
+   const other=has(x.codigo)&&known.find(k=>k!==found&&String(k.id)!==String(x.id)&&canonCode(k.codigo)===canonCode(x.codigo));
+   if(other)throw Error('Ese código ya pertenece a «'+(other.articulo||'otro artículo')+'».');
+  });
+  return {ok:true,id:x.id};
  }
  case 'eliminarInventario':return remove(s,'Inventario',x=>String(x.id)===String(p.id));
+ case 'ajustarInventario':{
+  /* Movimientos de stock hechos con el escáner: [{id,delta}]. Se agrupan por artículo, se leen los datos una sola vez y
+     todas las revisiones se añaden en una única petición. La cantidad no baja de 0.
+     `lote` identifica el envío: si la respuesta se pierde y la app lo repite, un artículo que ya recibió ese lote no se suma dos veces. */
+  const lote=String(p.lote||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,40);
+  const list=parseJSON(p.ajustes,[]);
+  if(!Array.isArray(list)||!list.length)throw Error('No hay movimientos de stock que aplicar.');
+  if(list.length>500)throw Error('Demasiados movimientos a la vez.');
+  const net=new Map();
+  for(const a of list){
+   const id=String(a&&a.id||''),delta=Number(a&&a.delta);
+   if(!id||!Number.isFinite(delta)||Math.abs(delta)>100000)throw Error('Movimiento de stock no válido.');
+   net.set(id,(net.get(id)||0)+delta);
+  }
+  const known=await items(s,'Inventario'),batch=[],done=[],notFound=[];
+  for(const [id,delta] of net){
+   const old=known.find(k=>String(k.id)===id);
+   if(!old){notFound.push(id);continue;}
+   const before=round3(num(old.cantidad)),seen=Array.isArray(old.lotes)?old.lotes.map(String):[];
+   if(lote&&seen.includes(lote)){   // este envío ya se aplicó antes: se devuelve el stock actual sin sumar otra vez
+    done.push({id,articulo:old.articulo||'',antes:before,cantidad:before,minimo:num(old.minimo),unidad:old.unidad||'',repetido:true});
+    continue;
+   }
+   const after=Math.max(0,round3(before+delta));
+   if(after!==before||lote)batch.push({key:old._key,data:{...old,cantidad:after,...(lote?{lotes:[...seen,lote].slice(-8)}:{})}});
+   done.push({id,articulo:old.articulo||'',antes:before,cantidad:after,minimo:num(old.minimo),unidad:old.unidad||''});
+  }
+  await revisions(s,'Inventario',batch);
+  return {ok:true,items:done,notFound};
+ }
+ case 'guardarCodigosInventario':{
+  /* Asigna el código de estantería a varios artículos de una vez: [{id,codigo}]. Los repetidos se rechazan. */
+  const list=parseJSON(p.codigos,[]);
+  if(!Array.isArray(list)||!list.length)throw Error('No hay códigos que guardar.');
+  if(list.length>500)throw Error('Demasiados códigos a la vez.');
+  const known=await items(s,'Inventario'),used=new Map(),batch=[],assigned=[],rejected=[];
+  for(const k of known)if(has(k.codigo))used.set(canonCode(k.codigo),String(k.id));
+  for(const a of list){
+   const id=String(a&&a.id||''),code=productCode(a&&a.codigo),old=known.find(k=>String(k.id)===id);
+   if(!old){rejected.push({id,motivo:'No existe el artículo.'});continue;}
+   if(!code){rejected.push({id,motivo:'Código no válido.'});continue;}
+   if(has(old.codigo)&&canonCode(old.codigo)===canonCode(code)){assigned.push({id,codigo:productCode(old.codigo)});continue;}
+   const owner=used.get(canonCode(code));
+   if(owner&&owner!==id){rejected.push({id,motivo:'Código repetido.'});continue;}
+   used.set(canonCode(code),id);batch.push({key:old._key,data:{...old,codigo:code}});assigned.push({id,codigo:code});
+  }
+  await revisions(s,'Inventario',batch);
+  return {ok:true,asignados:assigned,rechazados:rejected};
+ }
  case 'listarAgenda':return {ok:true,eventos:await items(s,'Agenda')};
  case 'guardarEvento':{
-  const x=parseJSON(p.evento);if(!x.evento||!x.fecha)throw Error('Indica evento y fecha.');if(!x.id)x.id=ident('EV');await upsert(s,'Agenda',x);return {ok:true,id:x.id};
+  const x=parseJSON(p.evento);if(!x.evento||!x.fecha)throw Error('Indica evento y fecha.');if(!x.id)x.id=ident('EV');
+  cleanEvent(x);
+  await upsert(s,'Agenda',x);return {ok:true,id:x.id};
  }
  case 'eliminarEvento':return remove(s,'Agenda',x=>String(x.id)===String(p.id));
  case 'listarFacturasMaterialProyecto':return {ok:true,facturas:await items(s,'CF_Material_Facturas')};

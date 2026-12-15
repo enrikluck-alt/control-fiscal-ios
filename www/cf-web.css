@@ -1,0 +1,26 @@
+/* Control Fiscal R34 · modo web (Windows).
+   Solo se aplica con la clase html.cf-web, que añade cf-web-platform.js cuando la app NO corre dentro de iOS ni Android.
+   Oculta lo que solo tiene sentido en el móvil: Face ID, avisos del teléfono, giro de pantalla y «mantener sesión»
+   (en el navegador el permiso de Google vive en memoria y no sobrevive a recargar la página). */
+html.cf-web #securityBiometricBtn,
+html.cf-web .accountKeepRow,
+html.cf-web .accountKeepRow + .accountHint,
+html.cf-web [data-cf-native-only],
+html.cf-web .cfOrientationRow { display: none !important; }
+
+/* Selectores con :has() en reglas aparte: un navegador sin :has() ignoraría una regla entera y no debe llevarse las de arriba. */
+html.cf-web .field:has(> #agendaReminder) { display: none !important; }
+
+/* Pantallas anchas: la columna de la app (1120 px como máximo, regla de orientación horizontal) se centra. Sin esto quedaba pegada
+   a la izquierda y en un monitor grande sobraba un hueco enorme a la derecha. */
+html.cf-web .app { margin-left: auto !important; margin-right: auto !important; }
+
+/* Escritorio: el cursor indica lo que se puede pulsar y el foco del teclado se ve. */
+html.cf-web button,
+html.cf-web [role="button"],
+html.cf-web select,
+html.cf-web label[for] { cursor: pointer; }
+html.cf-web button:focus-visible,
+html.cf-web input:focus-visible,
+html.cf-web select:focus-visible,
+html.cf-web textarea:focus-visible { outline: 2px solid #ffdf18; outline-offset: 2px; }
