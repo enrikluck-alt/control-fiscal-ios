@@ -161,3 +161,57 @@ body.lightTheme .cfR35Banner.warn,body.lightTheme .cfR35InvHint,body.lightTheme 
 .cfR35LabelList input{width:22px;height:22px;flex:0 0 auto}
 .cfR35LabelList label>span{min-width:0;overflow-wrap:anywhere}
 .cfR35LabelList .cfR35ItemCode{display:inline;margin:0 0 0 6px}
+
+/* ======================================================================================================================
+   R36 · Inicio con los dos accesos iguales, inventario con «Seleccionar» (como la galería del iPhone) y nota del código
+   ====================================================================================================================== */
+
+/* ---------- Inicio: PENDIENTES y TODOS LOS MOVIMIENTOS miden exactamente lo mismo ----------
+   Antes compartían una fila flexible y cada uno tenía la altura de su texto. Ahora son dos celdas iguales: en el móvil, una debajo de
+   otra a todo el ancho (como AGENDA o INVENTARIO); en pantallas anchas, una al lado de otra. `grid-auto-rows:1fr` iguala la altura
+   aunque un subtítulo ocupe más líneas que el otro. */
+.section.cfR26SectionLead{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:10px;align-items:stretch;justify-content:stretch;margin:12px 0}
+@media(min-width:700px){.section.cfR26SectionLead{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.section.cfR26SectionLead>.home{width:100%;height:100%;min-height:78px;margin:0;box-sizing:border-box}
+.section.cfR26SectionLead>.home .text small{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+
+/* ---------- Ficha del artículo: letras del código ---------- */
+.cfR35CodeNote{margin:0;min-height:0}
+.cfR35CodeNote:empty{display:none}
+
+/* ---------- Inventario: SELECCIONAR ---------- */
+.cfR36ListHead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 6px;min-height:44px}
+.cfR36ListHead .guideBtn{width:auto;flex:0 0 auto;min-height:42px;padding:0 14px;justify-content:center;white-space:nowrap}
+.cfR36SelInfo{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;min-width:0;font-size:13px;font-weight:800;line-height:1.3}
+.cfR36Link{background:transparent;border:0;color:var(--yellow);font-weight:900;font-size:12px;min-height:40px;padding:0 6px;cursor:pointer}
+.cfR36Link[hidden]{display:none!important}
+body.lightTheme .cfR36Link{color:#7a5d00}
+
+/* El círculo de cada artículo y de cada tipo solo existe en modo selección. */
+.cfR36Pick,.cfR36PickGroup{display:none}
+.cfSelecting .stockCard{position:relative;padding-left:54px;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .12s,background-color .12s}
+.cfSelecting .stockActions{display:none}
+.cfSelecting .cfR36Pick{display:block;position:absolute;left:13px;top:50%;transform:translateY(-50%);width:28px;height:28px;padding:0;border-radius:50%;border:2px solid #aeb7bf;background:rgba(0,0,0,.18);color:#fff;font:900 17px/24px system-ui,sans-serif;text-align:center;cursor:pointer}
+.cfSelecting .cfR36Pick[aria-checked="true"],.cfSelecting .cfR36PickGroup[aria-checked="true"]{background:#0a84ff;border-color:#fff;box-shadow:0 0 0 1px #0a84ff}
+.cfSelecting .cfR36Pick[aria-checked="true"]::after,.cfSelecting .cfR36PickGroup[aria-checked="true"]::after{content:"✓"}
+.cfSelecting .cfR36PickGroup[aria-checked="mixed"]{border-color:#0a84ff;background:rgba(10,132,255,.25)}
+.cfSelecting .cfR36PickGroup[aria-checked="mixed"]::after{content:"–"}
+.cfSelecting .cfR36PickGroup{display:inline-block;flex:0 0 auto;width:24px;height:24px;margin-right:9px;padding:0;border-radius:50%;border:2px solid #aeb7bf;background:transparent;color:#fff;font:900 15px/20px system-ui,sans-serif;text-align:center;cursor:pointer}
+.cfSelecting .stockCategoryTitle{justify-content:flex-start;align-items:center;cursor:pointer;min-height:36px}
+.cfSelecting .stockCategoryTitle>span:last-child{margin-left:auto}
+.stockCard.isPicked{border-color:#0a84ff;background:rgba(10,132,255,.14)}
+body.lightTheme .stockCard.isPicked{background:rgba(10,132,255,.09)}
+body.lightTheme .cfSelecting .cfR36Pick,body.lightTheme .cfSelecting .cfR36PickGroup{border-color:#7d8a94}
+
+/* Barra de acciones: pegada abajo, por encima de la barra de navegación. El margen de abajo es igual que su distancia al borde: así, con la
+   lista desplazada hasta el final, la barra no se queda encima de la última tarjeta (medido en Chrome: sin él tapaba 64 de sus 73 px). */
+.cfR36SelBar{position:sticky;bottom:calc(var(--cf-bottom-height,78px) + 8px);z-index:30;display:grid;gap:6px;margin:10px 0 calc(var(--cf-bottom-height,78px) + 8px);padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:0 -8px 22px rgba(0,0,0,.35)}
+.cfR36SelBar[hidden]{display:none!important}
+.cfR36SelBar .msg{margin:0;min-height:0;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.cfR36SelBar .msg:empty{display:none}
+.cfR36SelBtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cfR36Act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;margin:0;padding:6px 4px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--white);font-weight:900;font-size:11px;line-height:1.15;text-align:center;cursor:pointer}
+.cfR36Act .cfR36Ico{font-size:20px;line-height:1}
+.cfR36Act b{font-weight:900}
+.cfR36Act.primary{background:var(--yellow);border-color:var(--yellow);color:#111}
+.cfR36Act:disabled{opacity:.45;cursor:default}

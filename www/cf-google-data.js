@@ -12,10 +12,17 @@ const PAYMENT_TAB='CF_EstadosCobro',PAYMENT_MARK='CF_ESTADO_COBRO_1';
 const has=v=>v!==undefined&&v!==null&&String(v)!=='';
 const num=v=>Number(v)||0;
 const round3=v=>Math.round(v*1000)/1000;
-/* Código de estantería: CF- y seis caracteres sin I, L, O ni U (se confunden al leer o imprimir). */
-const CODE_RE=/^CF-[0-9A-HJKMNP-TV-Z]{6}$/;
+/* Código de estantería: 2 o 3 letras (las del tipo de material: ALT, TRU, CAB…), un guion y seis caracteres sin I, L, O ni U
+   (se confunden al leer o imprimir). Los códigos «CF-XXXXXX» de la R35 siguen siendo válidos. */
+const CODE_RE=/^[A-Z]{2,3}-[0-9A-HJKMNP-TV-Z]{6}$/;
 const canonCode=v=>String(v??'').toUpperCase().replace(/[^0-9A-Z]/g,'');
-function productCode(v){const c=canonCode(v);const out=c.length===8&&c.startsWith('CF')?'CF-'+c.slice(2):'';return CODE_RE.test(out)?out:'';}
+const CONTROL_CANON=new Set(['CFSUMAR','CFRESTAR']);   // códigos de control del escáner: ningún artículo puede llevarlos
+function productCode(v){
+ const c=canonCode(v);if(c.length<8||c.length>9||CONTROL_CANON.has(c))return '';
+ const out=c.slice(0,c.length-6)+'-'+c.slice(-6);
+ return CODE_RE.test(out)?out:'';
+}
+const CODE_KINDS=['qr','dm','c128'];
 const DAY_RE=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 /* Campos nuevos de la agenda (R35): preparación, aviso previo, precio y facturación. Si faltan, el evento sigue siendo válido. */
 function cleanEvent(x){
@@ -444,6 +451,10 @@ async function action(p){
   if(has(x.codigo)){
    x.codigo=productCode(x.codigo);if(!x.codigo)throw Error('El código del artículo no es válido.');
   }
+  // Símbolo del artículo (R36): QR, DataMatrix o código de barras. Si no se indica, se imprime el de respaldo.
+  if(has(x.codigoTipo)){
+   x.codigoTipo=String(x.codigoTipo);if(!CODE_KINDS.includes(x.codigoTipo))throw Error('El tipo de código no es válido.');
+  }else delete x.codigoTipo;
   await upsert(s,'Inventario',x,'id',undefined,(known,found)=>{
    const other=has(x.codigo)&&known.find(k=>k!==found&&String(k.id)!==String(x.id)&&canonCode(k.codigo)===canonCode(x.codigo));
    if(other)throw Error('Ese código ya pertenece a «'+(other.articulo||'otro artículo')+'».');

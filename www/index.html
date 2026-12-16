@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-cf-ui-build="UI76-20261215-R35">
+<html lang="es" data-cf-ui-build="UI76-20261216-R36">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -1769,7 +1769,19 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
       <div class="stockStat"><small>ARTÍCULOS</small><strong id="inventoryCount">0</strong></div>
       <div class="stockStat"><small>STOCK BAJO</small><strong id="inventoryLowCount">0</strong></div>
     </div>
+    <div id="cfR36ListHead" class="cfR36ListHead">
+      <div class="cfR36SelInfo"><span id="cfR36SelCount" role="status" aria-live="polite"></span><button type="button" id="cfR36SelAll" class="cfR36Link" hidden>TODOS</button></div>
+      <button id="cfR36SelToggle" class="guideBtn" type="button" aria-pressed="false">☑ SELECCIONAR</button>
+    </div>
     <div id="inventoryList" class="stockList"></div>
+    <div id="cfR36SelBar" class="cfR36SelBar" hidden>
+      <div id="cfR36SelMsg" class="msg" role="status" aria-live="polite"></div>
+      <div class="cfR36SelBtns">
+        <button id="cfR36SelFormat" class="cfR36Act" type="button" disabled><span class="cfR36Ico" aria-hidden="true">⚙</span><span>FORMATO</span></button>
+        <button id="cfR36SelRenew" class="cfR36Act" type="button" disabled><span class="cfR36Ico" aria-hidden="true">🔄</span><span>CÓDIGO NUEVO</span></button>
+        <button id="cfR36SelPrint" class="cfR36Act primary" type="button" disabled><span class="cfR36Ico" aria-hidden="true">🖨</span><span>IMPRIMIR <b id="cfR36SelPrintN"></b></span></button>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -2118,7 +2130,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
       </div>
 
 
-<div id="cfV76BuildIdentity" class="settingsHint" style="text-align:center;font-size:10px;padding:10px 0 2px" aria-label="Versión instalada">Control Fiscal V76 · Interfaz original · UI76-20261215-R35</div>
+<div id="cfV76BuildIdentity" class="settingsHint" style="text-align:center;font-size:10px;padding:10px 0 2px" aria-label="Versión instalada">Control Fiscal V76 · Interfaz original · UI76-20261216-R36</div>
 
     </div>
   </div>
@@ -4698,7 +4710,7 @@ function buildInventoryCategoryControls(selected){
   if(filter){const prev=selected!==undefined?selected:(filter.value||"all");filter.innerHTML='<option value="all">Todos los tipos</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");filter.value=cats.includes(prev)?prev:"all";}
   const host=$('inventoryList');
   let buttons=$('cfInventoryTypeButtons');
-  if(host&&!buttons){buttons=document.createElement('div');buttons.id='cfInventoryTypeButtons';buttons.className='cfInventoryTypeButtons';host.parentNode.insertBefore(buttons,host);}
+  if(host&&!buttons){buttons=document.createElement('div');buttons.id='cfInventoryTypeButtons';buttons.className='cfInventoryTypeButtons';host.parentNode.insertBefore(buttons,$('cfR36ListHead')||host);}
   if(buttons){const active=filter?.value||'all';buttons.innerHTML=`<button type="button" class="${active==='all'?'active':''}" data-cf-inv-cat="all">📋 Todos</button>`+cats.map(c=>`<button type="button" class="${active===c?'active':''}" data-cf-inv-cat="${esc(c)}">${cfCategoryIcon(c)} ${esc(c)}</button>`).join('');}
   const sel=$("invItemCategory");
   if(sel){const prev=selected!==undefined?selected:(sel.value||"Otros");sel.innerHTML=cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("")+`<option value="__new__">＋ Crear nuevo tipo</option>`;sel.value=cats.includes(prev)?prev:(cats.length?cats[0]:"__new__");}
@@ -4784,6 +4796,7 @@ async function saveInventoryItem(){
       Object.assign(obj,{...window.CFR35Inv.carryOver(previous),...obj});
       const waiting=window.CFR35Inv.pendingFor(obj.id);if(waiting)obj.cantidad=Math.max(0,obj.cantidad-waiting);
       obj.codigo=await window.CFR35Inv.assignCode(previous,obj);
+      const symbol=window.CFR35Inv.kindForSave(previous);if(symbol)obj.codigoTipo=symbol;   // R36: QR, DataMatrix o código de barras
     }
     await callAction({accion:"guardarInventario",item:JSON.stringify(obj)});await loadInventory(false);await cfSuccessFeedback();msg.className="msg ok";msg.textContent="Material guardado ✓";showToastMessage("Material guardado",`${obj.articulo} · ${obj.categoria}`);setTimeout(closeInventoryModal,350);}catch(e){msg.className="msg err";msg.textContent=e.message||"No se pudo guardar el material.";}
 }
@@ -5835,7 +5848,7 @@ async function sendCFSupport(){
  if(status)status.textContent=(window.CFi18n?.t('Enviando sugerencia a los desarrolladores…')||'Enviando sugerencia a los desarrolladores…');
  try{
   if(!window.CFFeedback?.send)throw Error('No se ha cargado el sistema de sugerencias.');
-  const response=await window.CFFeedback.send({kind,message,allowReply:!!$('cfSupportReplyConsent')?.checked,appVersion:'UI76-20261215-R35'});
+  const response=await window.CFFeedback.send({kind,message,allowReply:!!$('cfSupportReplyConsent')?.checked,appVersion:'UI76-20261216-R36'});
   if(!response?.id)throw Error('Google Cloud no ha confirmado el envío.');
   if(status)status.textContent='✅ '+(window.CFi18n?.t('Sugerencia enviada a los desarrolladores.')||'Sugerencia enviada a los desarrolladores.');
   if($('cfSupportText'))$('cfSupportText').value='';
@@ -6205,6 +6218,7 @@ startAccountSystem();
           <div id="cfR35CodePreview" class="cfR35CodePreview" aria-live="polite"></div>
           <div class="cfR35CodeSide">
             <div id="cfR35CodeText" class="cfR35CodeText"></div>
+            <small id="cfR35CodeNote" class="settingsHint cfR35CodeNote"></small>
             <select id="cfR35CodeKind" class="select" aria-label="Tipo de código"><option value="qr">QR</option><option value="dm">DataMatrix</option><option value="c128">Código de barras</option></select>
             <button id="cfR35CodePrint" class="guideBtn" type="button" hidden onclick="window.CFR35Inv?.openLabels(window.CFR35Inv.currentItemId())">🏷️ ETIQUETA DE ESTE ARTÍCULO</button>
           </div>
@@ -6259,7 +6273,7 @@ startAccountSystem();
     </div>
     <div class="cfR35Wedge">
       <label for="cfR35ScanManual">Código escrito o de un lector USB</label>
-      <input id="cfR35ScanManual" class="input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CF-XXXXXX · CF-SUMAR · CF-RESTAR">
+      <input id="cfR35ScanManual" class="input" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ALT-XXXXXX · CF-SUMAR · CF-RESTAR">
     </div>
     <div id="cfR35ScanMissing" class="cfR35InvHint" hidden><span></span><button type="button" data-cf-r35-assign>ASIGNAR CÓDIGOS</button></div>
     <div id="cfR35ScanSync" class="settingsHint cfR35Sync" role="status"></div>
@@ -6274,13 +6288,13 @@ startAccountSystem();
     <div class="modalTitle">🏷️ Etiquetas para las estanterías</div>
     <div id="cfR35LabMissing" class="cfR35InvHint" hidden><span></span><button type="button" data-cf-r35-assign>ASIGNAR CÓDIGOS</button></div>
     <div class="inventoryModalGrid">
-      <div class="field"><label>Tipo de código</label><select id="cfR35LabKind" class="select"><option value="qr">QR (el más fácil de leer)</option><option value="dm">DataMatrix (muy compacto)</option><option value="c128">Código de barras (Code 128)</option></select></div>
+      <div class="field"><label>Tipo de código</label><select id="cfR35LabKind" class="select"><option value="item">El de cada artículo</option><option value="qr">QR (el más fácil de leer)</option><option value="dm">DataMatrix (muy compacto)</option><option value="c128">Código de barras (Code 128)</option></select></div>
       <div class="field"><label>Hoja o etiqueta</label><select id="cfR35LabPreset" class="select"></select></div>
       <div class="field"><label>Copias de cada una</label><select id="cfR35LabCopies" class="select"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select></div>
       <div class="field cfR35LabChecks"><label>Texto en la etiqueta</label>
         <label class="cfR35Check"><input type="checkbox" id="cfR35LabName" checked> Nombre</label>
         <label class="cfR35Check"><input type="checkbox" id="cfR35LabCode" checked> Código</label>
-        <label class="cfR35Check"><input type="checkbox" id="cfR35LabPlace" checked> Ubicación</label>
+        <label class="cfR35Check"><input type="checkbox" id="cfR35LabPlace"> Ubicación</label>
       </div>
       <div class="field full"><label>Artículos</label>
         <input id="cfR35LabSearch" class="input" placeholder="Buscar por nombre, tipo o ubicación" autocomplete="off">

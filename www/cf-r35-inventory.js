@@ -30,8 +30,9 @@ const PDF_SUBST={'\u03a9':'ohm','\u2126':'ohm','\u20ac':'EUR','\u2013':'-','\u20
 const latin1=value=>text(value).normalize('NFC').replace(/[^\u0020-\u007e\u00a0-\u00ff]/g,c=>PDF_SUBST[c]??'').replace(/\s+/g,' ').trim();
 
 /* ============================ Código: formato y biblioteca ============================ */
-// Un código de artículo se guarda siempre como «CF-XXXXXX».
-function displayCode(value){const c=C.canon(value);return /^CF[0-9A-HJKMNP-TV-Z]{6}$/.test(c)?'CF-'+c.slice(2):'';}
+// Un código de artículo se guarda siempre como «ALT-XXXXXX»: las 3 primeras letras de su tipo de material, un guion y 6 caracteres.
+// Los «CF-XXXXXX» de la R35 siguen valiendo. Las reglas están en cf-r35-core.js.
+const displayCode=value=>C.displayCode(value);
 
 let libPromise=null;
 function loadLib(){
@@ -48,15 +49,16 @@ function loadLib(){
 }
 // Un código nuevo solo se da por bueno si el lector lo reconoce en las tres simbologías (QR, DataMatrix y código de barras).
 function acceptFor(lib){return lib?code=>{try{const r=lib.selfTest(code);return !!(r.qr&&r.dm&&r.c128);}catch(_){return true;}}:undefined;}
-async function newUniqueCode(extraTaken=[]){
+// `tipo` es el tipo de material del artículo: de él salen las 3 letras con las que empieza el código (ALT-, TRU-, CAB-…).
+async function newUniqueCode(extraTaken=[],tipo){
  const lib=await loadLib().catch(e=>{root.console?.warn?.('Códigos sin comprobación de lectura:',e.message||e);return null;});
- return C.newCode([...items().map(i=>i.codigo),...extraTaken],{accept:acceptFor(lib)});
+ return C.newCode([...items().map(i=>i.codigo),...extraTaken],{accept:acceptFor(lib),tipo:tipo===undefined?undefined:text(tipo)});
 }
-// Conserva el código que ya tiene el artículo; si no tiene, genera uno.
+// Conserva el código que ya tiene el artículo; si no tiene, genera uno con el prefijo de su tipo de material.
 async function assignCode(previous,obj){
  const own=displayCode(previous?.codigo)||displayCode(obj?.codigo);
  if(own)return own;
- return newUniqueCode();
+ return newUniqueCode([],obj?.categoria??previous?.categoria??'');
 }
 // Campos del artículo que el formulario no conoce (código, etc.) y que no deben perderse al guardar.
 function carryOver(previous){
@@ -75,9 +77,20 @@ function symbolSvg(code){
  else for(const r of C.matrixRects(code.grid))d+='M'+(r.x+q)+' '+(r.y+q)+'h'+r.w+'v'+r.h+'h-'+r.w+'z';
  return '<svg xmlns="http://www.w3.org/2000/svg" class="cfR35Symbol" data-kind="'+code.kind+'" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(KIND_NAMES[code.kind]+' '+code.text)+'" shape-rendering="crispEdges" preserveAspectRatio="xMidYMid meet"><rect width="'+W+'" height="'+H+'" fill="#fff"/><path d="'+d+'" fill="#000"/></svg>';
 }
+/* Preferencias de las etiquetas. Desde la R36 se guardan aparte (cf_r36_label_prefs): la ubicación ya no se imprime por defecto,
+   porque la etiqueta lleva símbolo, nombre y número de código. El símbolo y la plantilla elegidos en la R35 se conservan. */
 const prefs={
- read(){const p=store.get('cf_r35_label_prefs',{});return {kind:KIND_NAMES[p.kind]?p.kind:'qr',preset:C.labelPreset(p.preset).id,name:p.name!==false,code:p.code!==false,place:p.place!==false,copies:[1,2,3,4,5].includes(Number(p.copies))?Number(p.copies):1};},
- write(patch){store.set('cf_r35_label_prefs',{...prefs.read(),...patch});}
+ read(){
+  const stored=store.get('cf_r36_label_prefs',null),old=store.get('cf_r35_label_prefs',{});
+  const p=stored&&typeof stored==='object'&&!Array.isArray(stored)?stored:{kind:old?.kind,preset:old?.preset,copies:old?.copies};
+  return {
+   kind:KIND_NAMES[p.kind]?p.kind:'qr',                                             // símbolo de los artículos que no tienen uno propio
+   printKind:p.printKind==='item'||KIND_NAMES[p.printKind]?p.printKind:'item',        // al imprimir: el de cada artículo, o uno para todos
+   preset:C.labelPreset(p.preset).id,name:p.name!==false,code:p.code!==false,place:p.place===true,
+   copies:[1,2,3,4,5].includes(Number(p.copies))?Number(p.copies):1
+  };
+ },
+ write(patch){store.set('cf_r36_label_prefs',{...prefs.read(),...patch});}
 };
 
 /* ============================ Foto del artículo ============================ */
@@ -122,31 +135,47 @@ function pickPhoto(mode){
 }
 
 /* ============================ Formulario del artículo: código y vista previa ============================ */
-let shownItem=null;
+let shownItem=null,shownKind='qr',kindTouched=false;
+// Tipo de material que está elegido en la ficha ahora mismo (si se está creando uno nuevo, el que se escribe).
+function formCategory(){
+ const select=$('invItemCategory');let value=select?select.value:'';
+ if(value==='__new__')value=$('cfInventoryNewTypeName')?.value||'';
+ return text(value);
+}
 async function renderCodeBox(){
  const box=$('cfR35CodeBox');if(!box)return;
- const code=displayCode(shownItem?.codigo),textEl=$('cfR35CodeText'),holder=$('cfR35CodePreview'),print=$('cfR35CodePrint');
- const kind=prefs.read().kind,select=$('cfR35CodeKind');if(select)select.value=kind;
- if(textEl)textEl.textContent=code||'Se asignará al guardar el artículo';
+ const code=displayCode(shownItem?.codigo),textEl=$('cfR35CodeText'),noteEl=$('cfR35CodeNote'),holder=$('cfR35CodePreview'),print=$('cfR35CodePrint');
+ const select=$('cfR35CodeKind');if(select)select.value=shownKind;
+ // Sin código todavía: se enseñan ya las 3 letras que tendrá, las de su tipo de material (ALT-······).
+ if(textEl)textEl.textContent=code||C.typePrefix(formCategory())+'-······';
+ if(noteEl)noteEl.textContent=code?'':'Se asignará al guardar el artículo';
  if(print)print.hidden=!code;
  if(!holder)return;
  if(!code){holder.innerHTML='';return;}
  try{
   const lib=await loadLib();
   if(displayCode(shownItem?.codigo)!==code)return;            // se cerró o se cambió de artículo mientras cargaba
-  holder.innerHTML=symbolSvg(lib.encode(select?.value||kind,code));
+  holder.innerHTML=symbolSvg(lib.encode(select?.value||shownKind,code));
  }catch(e){holder.innerHTML='<small class="settingsHint">'+esc(e.message||e)+'</small>';}
 }
 const currentItemId=()=>shownItem?.id??null;
 function onOpenItem(item){
- shownItem=item||null;
+ shownItem=item||null;kindTouched=false;
+ shownKind=C.kindOf(item,prefs.read().kind);          // el símbolo que tiene el artículo; si no tiene, el último que se eligió
  renderCodeBox();
  const status=$('cfInventoryPhotoStatus');
  if(status&&!status.textContent)status.textContent='';
 }
 function codeKindChanged(){
- const select=$('cfR35CodeKind');if(select)prefs.write({kind:select.value});
+ const select=$('cfR35CodeKind');if(!select)return;
+ shownKind=C.KINDS.includes(select.value)?select.value:'qr';kindTouched=true;
+ prefs.write({kind:shownKind});                       // el último elegido pasa a ser el de los artículos nuevos
  renderCodeBox();
+}
+// Símbolo que se guarda con el artículo: el elegido en la ficha si es nuevo o si se ha tocado el desplegable; si no, el que ya tenía.
+function kindForSave(previous){
+ if(!previous||kindTouched)return shownKind;
+ return C.KINDS.includes(text(previous.codigoTipo))?text(previous.codigoTipo):undefined;
 }
 
 /* ============================ Lista de inventario: código visible ============================ */
@@ -169,15 +198,16 @@ function decorateList(){
   hint.hidden=!missing;
   hint.querySelector('span').textContent=missing?missing+' '+plural(missing,'artículo no tiene','artículos no tienen')+' código de estantería.':'';
  }
+ decorateSelection();
 }
 
 /* ============================ Asignar códigos a los artículos que no tienen ============================ */
-async function assignMissingCodes(){
- const missing=items().filter(i=>!displayCode(i.codigo));
- if(!missing.length)return {assigned:0,rejected:[]};
+// Crea y guarda un código nuevo para cada artículo de la lista, con las 3 letras de su tipo de material.
+async function writeCodes(list){
+ if(!list.length)return {assigned:0,rejected:[]};
  const lib=await loadLib().catch(()=>null),accept=acceptFor(lib);
  const taken=items().map(i=>i.codigo),plan=[];
- for(const item of missing){const code=C.newCode([...taken,...plan.map(p=>p.codigo)],{accept});plan.push({id:String(item.id),codigo:code});}
+ for(const item of list){const code=C.newCode([...taken,...plan.map(p=>p.codigo)],{accept,tipo:text(item.categoria)});plan.push({id:String(item.id),codigo:code});}
  let assigned=0;const rejected=[];
  for(let i=0;i<plan.length;i+=400){
   const chunk=plan.slice(i,i+400);
@@ -189,6 +219,10 @@ async function assignMissingCodes(){
  try{root.renderInventory?.();}catch(_){/* la lista se pintará al abrirla */}
  return {assigned,rejected};
 }
+// Solo a los que no tienen código (todos, o los de la lista que se indique).
+const assignMissingCodes=async only=>writeCodes((Array.isArray(only)?only:items()).filter(i=>!displayCode(i.codigo)));
+// Código nuevo para los de la lista aunque ya tengan uno (la etiqueta pegada con el código antiguo deja de servir).
+const renewCodes=async list=>writeCodes(Array.isArray(list)?list:[]);
 async function assignMissingFromButton(button){
  if(button)button.disabled=true;
  try{
@@ -206,8 +240,10 @@ function newPdf(width,height){
  return new root.CFjsPDF({unit:'mm',format:[width,height],orientation:width>height?'landscape':'portrait',compress:true});
 }
 // Dibuja el símbolo dentro de un área (x,y,w,h) en mm, con su zona de silencio, en vectores (rectángulos negros).
+// Margen blanco (en módulos) que ocupa el símbolo dentro de su caja en la etiqueta: el del código; en el de barras, 6 (fuera de la caja hay otros 2 mm blancos).
+const labelQuiet=code=>code.kind==='c128'?Math.min(code.quiet,C.LABEL_QUIET_1D):code.quiet;
 function drawSymbol(pdf,code,x,y,w,h){
- const q=code.quiet,overlap=0.012;                   // pequeño solape: sin rendijas blancas entre módulos al imprimir
+ const q=labelQuiet(code),overlap=0.012;             // pequeño solape: sin rendijas blancas entre módulos al imprimir
  pdf.setFillColor(0,0,0);
  if(code.kind==='c128'){
   const m=w/(code.cols+2*q),ox=x+q*m;
@@ -224,47 +260,46 @@ function fitLines(pdf,value,sizePt,widthMm,maxLines){
  if(all.length>maxLines&&lines.length)lines[lines.length-1]=String(lines[lines.length-1]).replace(/.{0,3}$/,'').trimEnd()+'...';
  return lines;
 }
-function drawLabel(pdf,box,item,code,fields){
- const pad=Math.min(2,box.w*0.05,box.h*0.08),innerW=box.w-2*pad,innerH=box.h-2*pad,oneD=code.kind==='c128';
- const name=fields.name?text(item.articulo):'',place=fields.place?text(item.ubicacion):'',show=fields.code?displayCode(item.codigo):'';
- const lh=pt=>pt*MM_PER_PT*1.18;
- if(oneD){
-  const barsH=innerH*(name||place?0.5:0.72);
-  drawSymbol(pdf,code,box.x+pad,box.y+pad,innerW,barsH);
-  let y=box.y+pad+barsH+0.8;
-  pdf.setTextColor(0,0,0);
-  if(show){const size=Math.max(6,Math.min(10,innerH*0.2));pdf.setFont('courier','bold');pdf.setFontSize(size);y+=size*MM_PER_PT*0.8;pdf.text(show,box.x+box.w/2,y,{align:'center'});y+=1;}
-  const size=Math.max(6,Math.min(11,innerH*0.2));
-  pdf.setFont('helvetica','bold');
-  const room=Math.max(0,box.y+box.h-pad-y),lines=Math.max(0,Math.floor(room/lh(size)));
-  if(name&&lines>0){for(const line of fitLines(pdf,name,size,innerW,Math.min(2,lines))){y+=lh(size);pdf.setFontSize(size);pdf.text(line,box.x+box.w/2,y-0.6,{align:'center'});}}
-  if(place&&room-lh(size)*Math.min(2,lines)>lh(size*0.8)){pdf.setFont('helvetica','normal');pdf.setFontSize(size*0.8);pdf.text(fitLines(pdf,place,size*0.8,innerW,1)[0]||'',box.x+box.w/2,box.y+box.h-pad-0.4,{align:'center'});}
-  return;
- }
- const side=Math.min(innerH,innerW*0.5);
- drawSymbol(pdf,code,box.x+pad,box.y+pad+(innerH-side)/2,side,side);
- const tx=box.x+pad+side+pad,tw=box.x+box.w-pad-tx;
- if(tw<8)return;
- let y=box.y+pad;pdf.setTextColor(0,0,0);
- const nameSize=Math.max(6.5,Math.min(13,innerH*0.27));
+/* Nombre del artículo (y la ubicación, si se pide) dentro de su zona: el cuerpo de la letra baja hasta que todo cabe y el bloque
+   queda centrado en vertical. Si ni con la letra más pequeña cabe, el nombre se corta con puntos suspensivos. */
+function drawTextBlock(pdf,area,name,place){
+ const lh=pt=>pt*MM_PER_PT*1.18,placeSize=7,placeH=place?lh(placeSize)+0.8:0,avail=Math.max(0,area.h-placeH);
+ let size=C.LABEL_NAME_PT.min,lines=[];
  if(name){
   pdf.setFont('helvetica','bold');
-  const maxLines=Math.max(1,Math.min(3,Math.floor((innerH*(show?0.62:0.8))/lh(nameSize))));
-  for(const line of fitLines(pdf,name,nameSize,tw,maxLines)){y+=lh(nameSize);pdf.setFontSize(nameSize);pdf.text(line,tx,y-0.7);}
+  for(let s=C.LABEL_NAME_PT.max;s>=C.LABEL_NAME_PT.min-1e-9;s-=0.5){
+   pdf.setFontSize(s);lines=pdf.splitTextToSize(latin1(name),area.w);size=s;
+   if(lines.length*lh(s)<=avail+0.01)break;
+  }
+  const most=Math.max(1,Math.floor(avail/lh(size)));
+  if(lines.length>most){lines=lines.slice(0,most);lines[most-1]=String(lines[most-1]).replace(/.{0,3}$/,'').trimEnd()+'...';}
  }
- if(show){
-  const size=Math.max(6,Math.min(11,tw*0.2));
-  pdf.setFont('courier','bold');pdf.setFontSize(size);y+=lh(size)+0.6;pdf.text(show,tx,y-0.7);
- }
- if(place&&y+lh(7)<=box.y+box.h-pad+0.2){
-  pdf.setFont('helvetica','normal');pdf.setFontSize(7);y+=lh(7);pdf.text(fitLines(pdf,place,7,tw,1)[0]||'',tx,y-0.7);
- }
+ const blockH=lines.length*lh(size)+placeH,center=area.align==='center';
+ let y=area.y+Math.max(0,(area.h-blockH)/2);
+ const x=center?area.x+area.w/2:area.x,opts=center?{align:'center'}:undefined;
+ pdf.setTextColor(0,0,0);
+ if(lines.length){pdf.setFont('helvetica','bold');pdf.setFontSize(size);for(const line of lines){y+=lh(size);pdf.text(line,x,y-0.7,opts);}}
+ if(place){pdf.setFont('helvetica','normal');pdf.setFontSize(placeSize);y+=lh(placeSize)+0.8;pdf.text(fitLines(pdf,place,placeSize,area.w,1)[0]||'',x,y-0.7,opts);}
+}
+/* Una etiqueta: el símbolo (QR, DataMatrix o código de barras) en el lateral, el nombre a su derecha y el número de código
+   centrado abajo. La geometría está en C.labelParts (cf-r35-core.js). */
+function drawLabel(pdf,box,item,code,fields){
+ const name=fields.name?text(item.articulo):'',place=fields.place?text(item.ubicacion):'',show=fields.code?displayCode(item.codigo):'';
+ const parts=C.labelParts(box,{kind:code.kind,name:!!name,place:!!place,code:!!show,codeChars:show.length,modules:code.cols+2*labelQuiet(code)});
+ drawSymbol(pdf,code,parts.symbol.x,parts.symbol.y,parts.symbol.w,parts.symbol.h);
+ if(parts.text)drawTextBlock(pdf,parts.text,name,place);
+ if(parts.code&&show){pdf.setTextColor(0,0,0);pdf.setFont('courier','bold');pdf.setFontSize(parts.code.size);pdf.text(show,parts.code.x,parts.code.y,{align:'center'});}
 }
 /* Hoja de etiquetas: una por artículo (y copia) en la plantilla elegida. */
 async function buildLabels(selected,options){
- const lib=await loadLib(),preset=C.labelPreset(options.preset),fields={name:options.name!==false,code:options.code!==false,place:options.place!==false};
+ const lib=await loadLib(),preset=C.labelPreset(options.preset),fields={name:options.name!==false,code:options.code!==false,place:!!options.place};
+ // options.kind: un símbolo para todas las etiquetas, o «item» (por defecto) = el que tiene cada artículo; los que no tienen uno usan options.defaultKind.
+ const forced=C.KINDS.includes(options.kind)?options.kind:null,fallback=C.KINDS.includes(options.defaultKind)?options.defaultKind:prefs.read().kind;
  const copies=Math.max(1,Math.min(5,Number(options.copies)||1)),list=[];
- for(const item of selected)for(let i=0;i<copies;i++)list.push(item);
+ for(const item of C.printOrder(selected)){   // por tipo de material y, dentro de cada tipo, por nombre
+  if(!displayCode(item?.codigo))throw Error('«'+(text(item?.articulo)||'Un artículo')+'» no tiene código todavía.');
+  for(let i=0;i<copies;i++)list.push(item);
+ }
  if(!list.length)throw Error('No hay etiquetas que imprimir.');
  const cache=new Map(),boxes=C.layoutLabels(preset,list.length);
  const pdf=newPdf(preset.page[0],preset.page[1]);
@@ -272,9 +307,9 @@ async function buildLabels(selected,options){
  list.forEach((item,index)=>{
   const box=boxes[index];
   while(page<box.page){pdf.addPage([preset.page[0],preset.page[1]],preset.page[0]>preset.page[1]?'landscape':'portrait');page++;}
-  const code=displayCode(item.codigo);
-  if(!cache.has(code))cache.set(code,lib.encode(options.kind,code));
-  drawLabel(pdf,box,item,cache.get(code),fields);
+  const code=displayCode(item.codigo),kind=forced||C.kindOf(item,fallback),key=kind+'|'+code;
+  if(!cache.has(key))cache.set(key,lib.encode(kind,code));
+  drawLabel(pdf,box,item,cache.get(key),fields);
  });
  return {pdf,labels:list.length,pages:page+1,name:'Etiquetas_Control_Fiscal_'+C.todayKey()+'.pdf'};
 }
@@ -331,19 +366,20 @@ function fillPresets(){
  if(!select||select.options.length)return;
  for(const preset of C.LABEL_PRESETS){const o=doc().createElement('option');o.value=preset.id;o.textContent=preset.name;select.appendChild(o);}
 }
-async function openLabels(preselectId){
+// `preselect`: el id de un artículo, o varios (lista o conjunto de ids). Sin nada, se marcan todos los que tienen código.
+async function openLabels(preselect){
  const modal=$('cfR35LabelsModal');if(!modal)return;
  fillPresets();
- const p=prefs.read();
- $('cfR35LabKind').value=p.kind;$('cfR35LabPreset').value=p.preset;$('cfR35LabName').checked=p.name;$('cfR35LabCode').checked=p.code;$('cfR35LabPlace').checked=p.place;$('cfR35LabCopies').value=String(p.copies);
+ const p=prefs.read(),chosen=preselect===undefined||preselect===null||preselect===''?null:(Array.isArray(preselect)||preselect instanceof Set?[...preselect]:[preselect]).map(String);
+ $('cfR35LabKind').value=p.printKind;$('cfR35LabPreset').value=p.preset;$('cfR35LabName').checked=p.name;$('cfR35LabCode').checked=p.code;$('cfR35LabPlace').checked=p.place;$('cfR35LabCopies').value=String(p.copies);
  const search=$('cfR35LabSearch');if(search)search.value='';
  labelMessage('');
- labelSelection=preselectId?new Set([String(preselectId)]):new Set(items().filter(i=>displayCode(i.codigo)).map(i=>String(i.id)));
+ labelSelection=chosen?new Set(chosen):new Set(items().filter(i=>displayCode(i.codigo)).map(i=>String(i.id)));
  renderLabelList();
  modal.classList.remove('hidden');
  try{await root.loadInventory?.(false);}catch(_){/* se usa la lista local */}
  if(modal.classList.contains('hidden'))return;
- if(!preselectId)labelSelection=new Set([...labelSelection,...items().filter(i=>displayCode(i.codigo)).map(i=>String(i.id))]);
+ if(!chosen)labelSelection=new Set([...labelSelection,...items().filter(i=>displayCode(i.codigo)).map(i=>String(i.id))]);
  renderLabelList();
 }
 function closeLabels(){$('cfR35LabelsModal')?.classList.add('hidden');}
@@ -352,13 +388,13 @@ function labelsAll(on){
  renderLabelList();
 }
 function labelOptions(){
- return {kind:$('cfR35LabKind').value,preset:$('cfR35LabPreset').value,name:$('cfR35LabName').checked,code:$('cfR35LabCode').checked,place:$('cfR35LabPlace').checked,copies:Number($('cfR35LabCopies').value)||1};
+ return {kind:$('cfR35LabKind').value,defaultKind:prefs.read().kind,preset:$('cfR35LabPreset').value,name:$('cfR35LabName').checked,code:$('cfR35LabCode').checked,place:$('cfR35LabPlace').checked,copies:Number($('cfR35LabCopies').value)||1};
 }
 function labelsChanged(event){
  const target=event?.target;
  if(target?.matches?.('[data-cf-lab-id]')){const id=String(target.getAttribute('data-cf-lab-id'));if(target.checked)labelSelection.add(id);else labelSelection.delete(id);labelSummary();return;}
  if(target?.id==='cfR35LabSearch'){renderLabelList();return;}
- if(target?.id&&/^cfR35Lab(Kind|Preset|Name|Code|Place|Copies)$/.test(target.id)){const o=labelOptions();prefs.write({kind:o.kind,preset:o.preset,name:o.name,code:o.code,place:o.place,copies:o.copies});labelSummary();}
+ if(target?.id&&/^cfR35Lab(Kind|Preset|Name|Code|Place|Copies)$/.test(target.id)){const o=labelOptions();prefs.write({printKind:o.kind,preset:o.preset,name:o.name,code:o.code,place:o.place,copies:o.copies});labelSummary();}
 }
 async function printLabels(){
  const button=$('cfR35LabPrint');
@@ -376,11 +412,122 @@ async function printControlSheet(){
  const button=$('cfR35LabControl');
  try{
   if(button)button.disabled=true;labelMessage('Preparando la hoja de control…');
-  const built=await buildControlSheet($('cfR35LabKind').value);
+  const shown=$('cfR35LabKind').value,built=await buildControlSheet(C.KINDS.includes(shown)?shown:prefs.read().kind);   // «el de cada artículo» no existe en la hoja de control: usa el de respaldo
   await deliverPdf(built.pdf,built.name);
   labelMessage('✅ Hoja de control lista: pégala junto al almacén (un código suma y otro resta).','ok');
  }catch(e){labelMessage(e.message||String(e),'err');}
  finally{if(button)button.disabled=false;}
+}
+
+/* ============================ Seleccionar material (como la galería de fotos del iPhone) e imprimir ============================ */
+/* «SELECCIONAR» convierte la lista en una galería: cada artículo (y cada tipo de material) tiene un círculo que se marca al tocar.
+   Abajo aparece la barra con IMPRIMIR: crea el PDF con una etiqueta por artículo marcado y lo entrega para imprimir en cualquier
+   impresora (hoja para compartir/AirPrint en el móvil, descarga en Windows). Los que aún no tienen código lo reciben al imprimir. */
+const sel={on:false,ids:new Set(),busy:false};
+const cardId=card=>text(card?.dataset?.cfId||card?.querySelector?.('[data-inv-id]')?.getAttribute('data-inv-id'));
+const visibleIds=()=>{const wrap=$('inventoryList');return wrap?[...wrap.querySelectorAll('.stockCard')].map(cardId).filter(Boolean):[];};
+const selectedNow=()=>C.printOrder(items().filter(i=>sel.ids.has(String(i.id))));
+function selMessage(message,kind=''){const el=$('cfR36SelMsg');if(el){el.className='msg'+(kind?' '+kind:'');el.textContent=message||'';}}
+function makePick(className){
+ const pick=doc().createElement('button');pick.type='button';pick.className=className;pick.setAttribute('role','checkbox');pick.setAttribute('aria-checked','false');
+ return pick;
+}
+// Pone los círculos y las marcas en las tarjetas que hay pintadas (se llama tras pintar la lista y tras cada cambio).
+function decorateSelection(){
+ const wrap=$('inventoryList');if(!wrap)return;
+ wrap.classList.toggle('cfSelecting',sel.on);
+ const known=new Set(items().map(i=>String(i.id)));
+ for(const id of [...sel.ids])if(!known.has(id))sel.ids.delete(id);            // un artículo eliminado deja de estar seleccionado
+ for(const card of wrap.querySelectorAll('.stockCard')){
+  const id=text(card.querySelector('[data-inv-id]')?.getAttribute('data-inv-id'));if(!id)continue;
+  card.dataset.cfId=id;
+  let pick=[...card.children].find(c=>c.classList?.contains('cfR36Pick'));
+  if(!pick){pick=makePick('cfR36Pick');card.insertBefore(pick,card.firstChild);}
+  const on=sel.ids.has(id);
+  pick.setAttribute('aria-checked',on?'true':'false');
+  pick.setAttribute('aria-label',(tr('Seleccionar')+' '+text(card.querySelector('.stockName')?.textContent)).trim());
+  card.classList.toggle('isPicked',on);
+ }
+ for(const group of wrap.querySelectorAll('.stockCategoryGroup')){
+  const title=group.querySelector('.stockCategoryTitle');if(!title)continue;
+  const ids=[...group.querySelectorAll('.stockCard')].map(c=>c.dataset.cfId).filter(Boolean),state=C.groupState(ids,sel.ids);
+  let pick=[...title.children].find(c=>c.classList?.contains('cfR36PickGroup'));
+  if(!pick){pick=makePick('cfR36PickGroup');title.insertBefore(pick,title.firstChild);}
+  pick.setAttribute('aria-checked',state==='all'?'true':state==='some'?'mixed':'false');
+  pick.setAttribute('aria-label',(tr('Seleccionar todo el tipo')+' '+text(title.childNodes[1]?.textContent||title.textContent).replace(/\s*\d+\s*$/,'')).trim());
+  pick.dataset.state=state;
+ }
+ updateSelectionBar();
+}
+function updateSelectionBar(){
+ const bar=$('cfR36SelBar'),toggle=$('cfR36SelToggle'),count=$('cfR36SelCount'),all=$('cfR36SelAll');
+ if(toggle){toggle.textContent=sel.on?'CANCELAR':'☑ SELECCIONAR';toggle.setAttribute('aria-pressed',sel.on?'true':'false');}
+ if(bar)bar.hidden=!sel.on;
+ const n=sel.ids.size,shown=new Set(visibleIds()),hidden=[...sel.ids].filter(id=>!shown.has(id)).length;
+ if(count)count.textContent=!sel.on?'':n?n+' '+tr(plural(n,'seleccionado','seleccionados'))+(hidden?' · '+hidden+' '+tr(plural(hidden,'oculto por el filtro','ocultos por el filtro')):''):tr('Toca el material que quieras imprimir');
+ if(all){
+  all.hidden=!sel.on||!shown.size;
+  all.textContent=[...shown].length&&[...shown].every(id=>sel.ids.has(id))?'NINGUNO':'TODOS';
+ }
+ const none=!n||sel.busy;
+ for(const id of ['cfR36SelPrint','cfR36SelFormat','cfR36SelRenew']){const b=$(id);if(b)b.disabled=none;}
+ const badge=$('cfR36SelPrintN');if(badge)badge.textContent=n?'('+n+')':'';
+}
+function setSelecting(on){
+ sel.on=!!on;if(!sel.on)sel.ids=new Set();
+ selMessage('');
+ decorateSelection();
+}
+const resetSelection=()=>{if(sel.on||sel.ids.size)setSelecting(false);};
+function toggleCard(id){
+ const key=text(id);if(!key)return;
+ if(sel.ids.has(key))sel.ids.delete(key);else sel.ids.add(key);
+ selMessage('');decorateSelection();
+}
+function toggleGroupOf(element){
+ const group=element?.closest?.('.stockCategoryGroup');if(!group)return;
+ sel.ids=C.toggleGroup([...group.querySelectorAll('.stockCard')].map(cardId).filter(Boolean),sel.ids);
+ selMessage('');decorateSelection();
+}
+// TODOS marca lo que se ve en la lista (con el filtro y la búsqueda actuales); si ya está todo marcado, lo desmarca.
+function selectAllVisible(){sel.ids=C.toggleGroup(visibleIds(),sel.ids);selMessage('');decorateSelection();}
+function labelSettings(){
+ const p=prefs.read();
+ return {kind:p.printKind,defaultKind:p.kind,preset:p.preset,name:p.name,code:p.code,place:p.place,copies:p.copies};
+}
+async function printSelection(){
+ if(sel.busy)return;
+ try{
+  const chosen=selectedNow();
+  if(!chosen.length){selMessage('Toca el material que quieras imprimir.','err');return;}
+  sel.busy=true;updateSelectionBar();selMessage('Preparando las etiquetas…');
+  // Los que todavía no tienen código lo reciben ahora, con las 3 letras de su tipo de material.
+  const without=chosen.filter(i=>!displayCode(i.codigo));
+  let created=0,failed=0;
+  if(without.length){const r=await assignMissingCodes(without);created=r.assigned;failed=r.rejected.length;}
+  const ready=selectedNow().filter(i=>displayCode(i.codigo));
+  if(!ready.length)throw Error('No se han podido crear los códigos. Inténtalo de nuevo cuando haya conexión.');
+  const built=await buildLabels(ready,labelSettings());
+  const how=await deliverPdf(built.pdf,built.name);
+  selMessage('✅ '+built.labels+' '+plural(built.labels,'etiqueta','etiquetas')+' en '+built.pages+' '+plural(built.pages,'página','páginas')
+   +(created?' · '+created+' '+plural(created,'código nuevo','códigos nuevos'):'')+(failed?' · '+failed+' sin código (no se pudieron guardar)':'')
+   +(how==='descargado'?'. El PDF se ha descargado: ábrelo e imprímelo al 100 % (sin «ajustar a la página»).':'. Elige tu impresora (AirPrint) o comparte el PDF.'),failed?'err':'ok');
+ }catch(e){selMessage(e.message||String(e),'err');}
+ finally{sel.busy=false;updateSelectionBar();}
+}
+async function renewSelection(){
+ if(sel.busy)return;
+ const chosen=selectedNow();if(!chosen.length)return;
+ const had=chosen.filter(i=>displayCode(i.codigo)).length;
+ const question=tr('Código nuevo para')+' '+chosen.length+' '+tr(plural(chosen.length,'artículo','artículos'))+'. '+tr('Llevarán las 3 primeras letras de su tipo de material (ALT-, CAB-, TRU-…).')
+  +(had?'\n\n'+tr('Las etiquetas ya pegadas con el código antiguo dejarán de funcionar y habrá que imprimirlas otra vez.'):'')+'\n\n'+tr('¿Continuar?');
+ if(!(typeof root.confirm==='function'&&root.confirm(question)))return;
+ sel.busy=true;updateSelectionBar();selMessage('Creando los códigos nuevos…');
+ try{
+  const r=await renewCodes(chosen);
+  selMessage('✅ '+r.assigned+' '+plural(r.assigned,'código nuevo','códigos nuevos')+(r.rejected.length?' · '+r.rejected.length+' no se pudieron guardar':'')+'.',r.rejected.length?'err':'ok');
+ }catch(e){selMessage(e.message||String(e),'err');}
+ finally{sel.busy=false;decorateSelection();}
 }
 
 /* ============================ Escáner ============================ */
@@ -699,25 +846,47 @@ function init(){
   const undo=t.closest('[data-cf-scan-undo]');if(undo){undoScan(undo.getAttribute('data-cf-scan-undo'));return;}
   if(t.closest('#cfR35ScanTorch')){toggleTorch();return;}
   const assign=t.closest('[data-cf-r35-assign]');if(assign){assignMissingFromButton(assign);return;}
+  if(t.closest('#cfR36SelToggle')){setSelecting(!sel.on);return;}
+  if(t.closest('#cfR36SelAll')){selectAllVisible();return;}
+  if(t.closest('#cfR36SelPrint')){printSelection();return;}
+  if(t.closest('#cfR36SelFormat')){openLabels([...sel.ids]);return;}
+  if(t.closest('#cfR36SelRenew')){renewSelection();return;}
  });
+ // En modo selección, tocar una tarjeta (o el círculo de un tipo) la marca en vez de hacer lo de siempre: va en la fase de captura.
+ d.addEventListener('click',event=>{
+  if(!sel.on)return;
+  const t=event.target;if(!t?.closest||!t.closest('#inventoryList'))return;
+  const title=t.closest('.stockCategoryTitle'),card=t.closest('.stockCard');
+  if(title){event.preventDefault();event.stopPropagation();toggleGroupOf(title);return;}
+  if(card){event.preventDefault();event.stopPropagation();toggleCard(cardId(card));}
+ },true);
  d.addEventListener('change',event=>{
   const t=event.target;
   if(t?.id==='cfR35ScanQty')setQty(t.value);
   else if(t?.id==='cfR35ScanOnce')setOnce(t.checked);
   else if(t?.id==='cfR35ScanSound')setSound(t.checked);
   else if(t?.id==='cfR35CodeKind')codeKindChanged();
+  else if(t?.id==='invItemCategory')renderCodeBox();            // el prefijo del código nuevo sigue al tipo de material elegido
   else if(t?.closest?.('#cfR35LabelsModal'))labelsChanged(event);
  });
- d.addEventListener('input',event=>{if(event.target?.id==='cfR35LabSearch')labelsChanged(event);});
+ d.addEventListener('input',event=>{
+  const id=event.target?.id;
+  if(id==='cfR35LabSearch')labelsChanged(event);
+  else if(id==='cfInventoryNewTypeName')renderCodeBox();         // …y al nombre del tipo nuevo mientras se escribe
+ });
  d.addEventListener('keydown',event=>{
   const t=event.target;
   if(t?.id==='cfR35ScanManual'&&event.key==='Enter'){event.preventDefault();submitManual();return;}
+  if(event.key==='Escape'&&sel.on&&$('cfR35LabelsModal')?.classList.contains('hidden')){setSelecting(false);return;}
   // Un lector USB teclea el código aunque no haya ningún campo seleccionado: se recoge en el campo del escáner.
   if(scan.open&&event.key&&event.key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!/^(INPUT|SELECT|TEXTAREA)$/.test(t?.tagName||'')){$('cfR35ScanManual')?.focus();}
  });
  root.addEventListener?.('online',()=>{ensureLoaded();if(pending())scheduleFlush(500);});
  root.addEventListener?.('pagehide',()=>{ensureLoaded();saveQueue();});
  d.addEventListener('visibilitychange',()=>{if(d.visibilityState==='hidden'){ensureLoaded();saveQueue();}else if(scan.open&&!scan.stream)startCamera();});
+ // Al salir de la página del inventario se cancela la selección. Se vigila la propia página: las funciones de navegación de V76 no se tocan.
+ const page=$('inventoryPage');
+ if(page&&root.MutationObserver)new root.MutationObserver(()=>{if(page.classList.contains('hidden'))resetSelection();}).observe(page,{attributes:true,attributeFilter:['class']});
 }
 if(root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',init);else init();
 
@@ -725,6 +894,7 @@ if(root.document.readyState==='loading')root.document.addEventListener('DOMConte
 // Textos fijos en inglés del inventario, el escáner y las etiquetas (mismo criterio que en cf-r35-features.js).
 root.CFi18n?.addTranslations?.({en:{
  'Código de estantería':'Shelf code',
+ '🏷 sin código':'🏷 no code',
  'Código de barras':'Barcode',
  '🏷️ ETIQUETA DE ESTE ARTÍCULO':'🏷️ LABEL FOR THIS ITEM',
  'El código se crea solo al guardar el artículo y no cambia. Imprime la etiqueta y pégala en la estantería: al escanearla con el móvil se resta una unidad del stock (o se suma, si antes escaneas la hoja SUMAR).':'The code is created automatically when you save the item and never changes. Print the label and stick it on the shelf: scanning it with your phone takes one unit off the stock (or adds one, if you scan the ADD sheet first).',
@@ -814,12 +984,36 @@ root.CFi18n?.addTranslations?.({en:{
  'Compartir o imprimir requiere la aplicación instalada en el móvil.':'Sharing or printing needs the app installed on the phone.',
  'Imprimir las etiquetas o compartir el PDF':'Print the labels or share the PDF',
  'El generador de códigos no se ha cargado bien.':'The code generator did not load correctly.',
- 'No se ha cargado el generador de PDF.':'The PDF generator did not load.'
+ 'No se ha cargado el generador de PDF.':'The PDF generator did not load.',
+ // R36: seleccionar material, imprimir sus etiquetas y renovar códigos
+ '☑ SELECCIONAR':'☑ SELECT',
+ 'CANCELAR':'CANCEL',
+ 'FORMATO':'FORMAT',
+ 'CÓDIGO NUEVO':'NEW CODE',
+ 'IMPRIMIR':'PRINT',
+ 'El de cada artículo':"Each item's own",
+ 'Seleccionar':'Select',
+ 'Seleccionar todo el tipo':'Select the whole type',
+ 'Toca el material que quieras imprimir':'Tap the items you want to print',
+ 'Toca el material que quieras imprimir.':'Tap the items you want to print.',
+ 'seleccionado':'selected',
+ 'seleccionados':'selected',
+ 'oculto por el filtro':'hidden by the filter',
+ 'ocultos por el filtro':'hidden by the filter',
+ 'Creando los códigos nuevos…':'Creating the new codes…',
+ 'No se han podido crear los códigos. Inténtalo de nuevo cuando haya conexión.':'The codes could not be created. Try again when you are online.',
+ 'Código nuevo para':'New code for',
+ 'artículo':'item',
+ 'artículos':'items',
+ 'Llevarán las 3 primeras letras de su tipo de material (ALT-, CAB-, TRU-…).':'They will start with the first 3 letters of their material type (ALT-, CAB-, TRU-…).',
+ 'Las etiquetas ya pegadas con el código antiguo dejarán de funcionar y habrá que imprimirlas otra vez.':'Labels already stuck on with the old code will stop working and will have to be printed again.',
+ '¿Continuar?':'Continue?'
 }});
 /*i18n-en:end*/
 root.CFR35Inv=Object.freeze({
- displayCode,loadLib,assignCode,carryOver,newUniqueCode,assignMissingCodes,preparePhoto,pickPhoto,onOpenItem,currentItemId,decorateList,afterLoad,
+ displayCode,loadLib,assignCode,carryOver,newUniqueCode,assignMissingCodes,renewCodes,preparePhoto,pickPhoto,onOpenItem,currentItemId,kindForSave,decorateList,afterLoad,
  symbolSvg,buildLabels,buildControlSheet,deliverPdf,openLabels,closeLabels,labelsAll,printLabels,printControlSheet,
+ setSelecting,resetSelection,printSelection,renewSelection,selection:()=>({on:sel.on,ids:[...sel.ids],busy:sel.busy}),
  openScan,closeScan,handleCode,undoScan,flush,settle,adjust,pendingFor,decodeLuma,
  state:()=>({open:scan.open,session:{...scan.session,log:scan.session.log.map(e=>({...e}))},queue:{...scan.queue},inflight:scan.inflight?{lote:scan.inflight.lote,entries:scan.inflight.entries.map(e=>({...e}))}:null,flushing:scan.flushing,retry:scan.retry,lastShown:scan.lastShown})
 });

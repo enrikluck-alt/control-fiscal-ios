@@ -271,10 +271,22 @@ function pendingSummary(input={}){
 }
 
 /* ---------- Inventario: códigos ---------- */
-const CODE_PREFIX='CF-';
+const GENERIC_PREFIX='CF';                 // códigos de control y artículos de la R35, que se creaban sin mirar el tipo de material
+const CODE_PREFIX=GENERIC_PREFIX+'-';
 const CODE_ALPHABET='0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // sin I, L, O ni U: no se confunden al leerlos
 const CODE_LENGTH=6;
+const FALLBACK_PREFIX='OTR';               // tipo de material vacío o sin letras: «Otros», como lo muestra la lista
+const PREFIX_RE=/^[A-Z]{2,3}$/;
 const CONTROL_CODES=Object.freeze({sumar:'CF-SUMAR',restar:'CF-RESTAR'});
+const KINDS=Object.freeze(['qr','dm','c128']);   // símbolos: QR, DataMatrix y código de barras (Code 128)
+/* Prefijo del código de un artículo = las 3 primeras letras de su tipo de material, en mayúsculas y sin acentos:
+   «Altavoces» → ALT · «Truss» → TRU · «Cables» → CAB. Un tipo de solo 2 letras («TV») da 2; sin letras suficientes, OTR. */
+function typePrefix(type){
+ const letters=text(type).toUpperCase().normalize('NFD').replace(/[^A-Z]/g,'');
+ return letters.length>=2?letters.slice(0,3):FALLBACK_PREFIX;
+}
+// Símbolo que lleva un artículo («el que tenga»): el suyo si lo tiene guardado y, si no, el de respaldo.
+const kindOf=(item,fallback='qr')=>KINDS.includes(text(item?.codigoTipo))?text(item.codigoTipo):(KINDS.includes(fallback)?fallback:'qr');
 // Se comparan sin signos ni mayúsculas: un lector USB con distribución de teclado distinta puede cambiar «-» por «'».
 const canon=v=>text(v).toUpperCase().replace(/[^A-Z0-9]/g,'');
 // Quita finales de línea, tabuladores y el identificador de simbología (]Q1, ]d2, ]C0) que añaden algunos lectores.
@@ -290,23 +302,33 @@ function controlOf(code){
  if(c===canon(CONTROL_CODES.restar))return 'restar';
  return null;
 }
-function isProductCode(code){return /^CF-[0-9A-HJKMNP-TV-Z]{6}$/.test(text(code))&&!controlOf(code);}
+// Un código de artículo es «ALT-4F8K2Q»: 2 o 3 letras (las del tipo de material), un guion y seis caracteres del alfabeto.
+function isProductCode(code){return /^[A-Z]{2,3}-[0-9A-HJKMNP-TV-Z]{6}$/.test(text(code))&&!controlOf(code);}
+// «alt 4f8k2q», «ALT4F8K2Q» o «alt'4f8k2q» (lector USB con otro teclado) → «ALT-4F8K2Q». Si no es un código de artículo, cadena vacía.
+function displayCode(value){
+ const c=canon(value),m=/^([A-Z]{2,3})([0-9A-HJKMNP-TV-Z]{6})$/.exec(c);
+ return m&&!controlOf(c)?m[1]+'-'+m[2]:'';
+}
+// Prefijo (sin guion) de un código de artículo: «ALT» en «ALT-4F8K2Q»; cadena vacía si no es un código de artículo.
+const prefixOf=code=>displayCode(code).slice(0,-7);
 function randomBytes(n,rng){
  if(!rng&&root.crypto?.getRandomValues)return root.crypto.getRandomValues(new Uint8Array(n));
  const r=rng||Math.random,out=new Uint8Array(n);for(let i=0;i<n;i++)out[i]=Math.floor(r()*256);return out;
 }
-function randomCode(rng){
- const bytes=randomBytes(CODE_LENGTH,rng);let out=CODE_PREFIX;
+function randomCode(rng,prefix){
+ const bytes=randomBytes(CODE_LENGTH,rng);let out=(PREFIX_RE.test(text(prefix))?text(prefix):GENERIC_PREFIX)+'-';
  for(let i=0;i<CODE_LENGTH;i++)out+=CODE_ALPHABET[bytes[i]%CODE_ALPHABET.length];   // 256 es múltiplo de 32: sin sesgo
  return out;
 }
-/* Código nuevo y único. `taken` puede ser una lista de códigos o de artículos. `accept` permite rechazar candidatos
-   (por ejemplo, los que el decodificador no consigue leer en una prueba de ida y vuelta). */
+/* Código nuevo y único. `taken` puede ser una lista de códigos o de artículos.
+   El prefijo sale del tipo de material (`opts.tipo`) o se da ya hecho (`opts.prefix`); sin ninguno de los dos es «CF».
+   `accept` permite rechazar candidatos (por ejemplo, los que el decodificador no consigue leer en una prueba de ida y vuelta). */
 function newCode(taken,opts={}){
  const used=new Set();
  for(const t of taken||[])used.add(canon(typeof t==='string'?t:t?.codigo));
+ const prefix=opts.tipo!==undefined?typePrefix(opts.tipo):(PREFIX_RE.test(text(opts.prefix))?text(opts.prefix):GENERIC_PREFIX);
  for(let tries=0;tries<500;tries++){
-  const c=randomCode(opts.rng);
+  const c=randomCode(opts.rng,prefix);
   if(used.has(canon(c))||controlOf(c))continue;
   if(opts.accept&&!opts.accept(c))continue;
   return c;
@@ -396,6 +418,64 @@ function layoutLabels(preset,count){
  }
  return out;
 }
+/* ---- Maquetación de cada etiqueta (R36) ----
+   Símbolo (QR, DataMatrix o código de barras) en el lateral izquierdo, el nombre del artículo a su derecha y el número de
+   código centrado abajo, a lo ancho de la etiqueta. Todo en milímetros dentro de la caja de la etiqueta. */
+const MM_PER_PT=25.4/72;
+const LABEL_NAME_PT=Object.freeze({max:13,min:6.5});
+const BAR_MODULE_MIN_MM=0.25;   // barra más fina (10 mil) que se lee con garantías con un lector o con la cámara de un móvil
+const LABEL_QUIET_1D=6;         // margen blanco del código de barras dentro de la caja del símbolo, en módulos: fuera de la caja siguen los 2 mm de la etiqueta
+function labelParts(box,opts={}){
+ const w=num(box?.w),h=num(box?.h),x0=num(box?.x),y0=num(box?.y);
+ const pad=Math.min(2,w*0.05,h*0.08),innerW=w-2*pad,innerH=h-2*pad,oneD=opts.kind==='c128';
+ const wantText=!!(opts.name||opts.place),codeChars=Math.max(1,Math.round(num(opts.codeChars))||10);   // «ALT-4F8K2Q» tiene 10
+ let code=null,areaH=innerH;
+ if(opts.code){
+  // Altura de la franja: un quinto de la etiqueta (entre 3,4 y 6 mm); el número cabe siempre en el ancho (Courier: 0,6 em por carácter).
+  const lineH=Math.min(6,Math.max(3.4,innerH*0.2));
+  const size=Math.max(6,Math.min(lineH/(MM_PER_PT*1.2),innerW*0.92/(codeChars*0.6*MM_PER_PT)));
+  const band=size*MM_PER_PT*1.2;
+  code={x:x0+w/2,y:y0+h-pad-size*MM_PER_PT*0.25,size,band,w:innerW,align:'center'};
+  areaH=Math.max(0,innerH-band-0.8);
+ }
+ const top=y0+pad;let symbol,area=null,stacked=false;
+ if(oneD){
+  const modules=Math.max(0,num(opts.modules)),sideW=innerW*0.62;
+  if(wantText&&modules&&sideW<modules*BAR_MODULE_MIN_MM){
+   // Etiqueta pequeña: de lado las barras quedarían demasiado finas para leerse. Van arriba, a todo lo ancho, y el nombre debajo.
+   stacked=true;
+   const sh=Math.min(areaH*0.55,innerW*0.35),textTop=top+sh+0.8;
+   symbol={x:x0+pad,y:top,w:innerW,h:sh};
+   if(top+areaH-textTop>=3)area={x:x0+pad,y:textTop,w:innerW,h:top+areaH-textTop,align:'center'};
+  }else{
+   const sw=wantText?sideW:innerW,sh=Math.min(areaH,sw*0.55);
+   symbol={x:x0+pad+(wantText?0:(innerW-sw)/2),y:top+(areaH-sh)/2,w:sw,h:sh};
+  }
+ }else{
+  const side=Math.min(areaH,wantText?innerW*0.5:innerW);
+  symbol={x:x0+pad+(wantText?0:(innerW-side)/2),y:top+(areaH-side)/2,w:side,h:side};
+ }
+ if(wantText&&!stacked){const left=symbol.x+symbol.w+pad,tw=x0+w-pad-left;if(tw>=8)area={x:left,y:top,w:tw,h:areaH,align:'left'};}
+ return {pad,innerW,innerH,symbol,text:area,code,stacked};
+}
+const collate=(a,b)=>text(a).localeCompare(text(b),'es',{sensitivity:'base'});
+// Orden en el que salen las etiquetas: por tipo de material (de la A a la Z; «Otros» si no tiene) y, dentro de cada tipo, por nombre.
+function printOrder(list){
+ return [...(list||[])].filter(Boolean).sort((a,b)=>collate(a.categoria||'Otros',b.categoria||'Otros')||collate(a.articulo,b.articulo)||collate(a.id,b.id));
+}
+/* ---- Selección de artículos («Seleccionar» en el inventario) ---- */
+// Estado de un grupo de artículos respecto a lo seleccionado: 'all', 'some' o 'none'.
+function groupState(ids,selected){
+ const list=[...(ids||[])].map(String);if(!list.length)return 'none';
+ let n=0;for(const id of list)if(selected?.has(id))n++;
+ return n===0?'none':n===list.length?'all':'some';
+}
+// Marca todo el grupo; si ya estaba todo marcado, lo desmarca. Devuelve un conjunto nuevo.
+function toggleGroup(ids,selected){
+ const list=[...(ids||[])].map(String),next=new Set(selected||[]),all=list.length>0&&list.every(id=>next.has(id));
+ for(const id of list){if(all)next.delete(id);else next.add(id);}
+ return next;
+}
 /* Convierte la matriz de módulos en rectángulos (se unen los módulos negros contiguos de cada fila) para dibujarla en vectores. */
 function matrixRects(rows){
  const out=[];
@@ -445,9 +525,9 @@ root.CFR35Core=Object.freeze({
  DEFAULT_EARLY_DAYS,SCHEDULE_HORIZON_DAYS,EARLY_CHOICES,MAX_CALENDAR_MINUTES,earlyDays,eventStart,prepDay,prepDays,describeEarly,alertTexts,buildAlerts,calendarOverrides,prepConflicts,prepAgenda,
  DEFAULT_VAT,VAT_CHOICES,eventVat,eventMoney,isInvoiced,billingState,eventsToInvoice,eventsWithoutPrice,invoiceFromEvent,normalizeName,invoiceMatchesEvent,markInvoiced,
  isIssuedInvoice,unpaidInvoices,pendingIncomes,independentExpenses,pendingSummary,
- CODE_PREFIX,CODE_ALPHABET,CODE_LENGTH,CONTROL_CODES,canon,normalizeScan,controlOf,isProductCode,randomCode,newCode,findItemByCode,duplicateCodes,
+ CODE_PREFIX,GENERIC_PREFIX,FALLBACK_PREFIX,CODE_ALPHABET,CODE_LENGTH,CONTROL_CODES,KINDS,typePrefix,kindOf,canon,normalizeScan,controlOf,isProductCode,displayCode,prefixOf,randomCode,newCode,findItemByCode,duplicateCodes,
  QTY_CHOICES,newSession,isLow,applyScan,undoEntry,queueAdd,queueEntries,queueSubtract,applyDelta,
- LABEL_PRESETS,labelPreset,layoutLabels,matrixRects,barRects,wrapText,fitSize
+ LABEL_PRESETS,LABEL_NAME_PT,BAR_MODULE_MIN_MM,LABEL_QUIET_1D,MM_PER_PT,labelPreset,layoutLabels,labelParts,printOrder,groupState,toggleGroup,matrixRects,barRects,wrapText,fitSize
 });
 if(typeof module!=='undefined'&&module.exports)module.exports=root.CFR35Core;
 })(typeof window!=='undefined'?window:globalThis);

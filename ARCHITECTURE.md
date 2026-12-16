@@ -1,4 +1,4 @@
-# Control Fiscal · Arquitectura (edición R35)
+# Control Fiscal · Arquitectura (edición R36)
 
 Mapa corto para saber **dónde está cada cosa** antes de tocarla. Si añades un módulo a `www/` o una prueba a `tests/`,
 añádelo aquí: `tests/r33-architecture.test.cjs` falla si falta alguno.
@@ -16,6 +16,12 @@ añádelo aquí: `tests/r33-architecture.test.cjs` falla si falta alguno.
   independientes y eventos por facturar; y cada artículo del inventario tiene un código `CF-XXXXXX` que se dibuja como QR, DataMatrix
   o código de barras, se imprime en etiquetas y se lee con la cámara (o un lector USB) para restar o sumar stock. La lógica sin
   pantalla está en `cf-r35-core.js` (se prueba sin navegador); las pantallas, en `cf-r35-features.js` y `cf-r35-inventory.js`.
+- **Código con el tipo de material y etiquetas por selección (R36)**: el código de un artículo es `AAA-XXXXXX` con las 3 primeras letras
+  de su tipo de material (`typePrefix`; 2 letras si el tipo solo tiene 2 y `OTR` si no tiene), y cada artículo guarda su símbolo
+  (`codigoTipo`: QR, DataMatrix o código de barras). **☑ SELECCIONAR** (Inventario) convierte la lista en una galería con círculos;
+  la barra de abajo imprime las etiquetas de lo marcado, abre sus ajustes o renueva sus códigos. La etiqueta (símbolo a la izquierda,
+  nombre a su derecha, número centrado abajo) se calcula en una sola función pura, `labelParts`, que usan el PDF y las pruebas. Los
+  dos botones del Inicio van en una cuadrícula de filas iguales (`cf-r35.css`). Ningún módulo nuevo: todo está en los de la R35.
 - **Los datos fiscales son del usuario**: viven en su Google Sheets (diario `CF_Registros_v2`, solo se añaden filas) y su
   Google Drive (PDF y adjuntos). El acceso OAuth se hace desde el dispositivo.
 - **Firebase solo guarda sugerencias** (`control_fiscal_sugerencias`, Auth + Firestore). Nunca facturas ni compras.
@@ -28,7 +34,7 @@ dispositivo ── cf-google-auth.js ── OAuth ──► Google Sheets / Driv
      └─ cf-google-data.js  (acciones, validación, diario append-only)
      └─ cf-fiscal-calc.js  (cálculo único de IVA, retención y márgenes)
      └─ cf-web-platform.js (solo en el navegador: ventana de Google, descargas, plazos de bloqueo)
-     └─ cf-r35-core.js     (reglas puras: avisos, precio del evento, pendientes, escaneo, cola de stock, etiquetas)
+     └─ cf-r35-core.js     (reglas puras: avisos, precio del evento, pendientes, escaneo, cola de stock, prefijo del código, etiquetas)
      └─ cf-codes.bundle.js (generar y leer QR / DataMatrix / Code 128; se carga solo al usarlo)
      └─ cf-firebase-auth.js / cf-feedback.js ──► Firebase (solo sugerencias)
 ```
@@ -95,10 +101,10 @@ repositorio**: los generan `npm run build:google`, `build:contacts`, `build:code
 | `cf-android-config.js` | ID OAuth web de Android (identificador público) | `r30-android` |
 | `cf-web-platform.js` | Modo navegador (Windows): acceso con Google por ventana emergente, token solo en memoria, descargas y plazos de bloqueo | `r34-web-platform`, `r34-google-auth-web`, `r34-page-web-jsdom` |
 | `cf-web.css` | En el navegador oculta lo exclusivo del móvil (Face ID, avisos, orientación). Va con el icono `cf-web-icon.svg` | `r34-page-web-jsdom` |
-| `cf-r35-core.js` | Reglas puras de la R35: avisos de 5 días y de preparación, precio e IVA del evento, facturas sin pagar, gastos independientes, lectura y reglas del escáner (SUMAR / RESTAR), cola de stock y distribución de etiquetas | `r35-core`, `r35-backend`, `r35-pdf-roundtrip` |
+| `cf-r35-core.js` | Reglas puras de la R35 y la R36: avisos de 5 días y de preparación, precio e IVA del evento, facturas sin pagar, gastos independientes, lectura y reglas del escáner (SUMAR / RESTAR), cola de stock, prefijo del código por tipo de material, símbolo de cada artículo, distribución y geometría de las etiquetas (`labelParts`), orden de impresión y estado de los círculos de la selección | `r35-core`, `r35-backend`, `r35-pdf-roundtrip`, `r36-docs` |
 | `cf-r35-features.js` | Agenda y evento (preparación, aviso previo, precio, facturar), paneles de la agenda y página Pendientes; sus textos fijos en inglés (bloque `i18n-en`) | `r35-page-jsdom`, `r35-i18n` |
-| `cf-r35-inventory.js` | Código y foto de cada artículo, etiquetas en PDF, hoja de control y escáner con cola de envío; sus textos fijos en inglés (bloque `i18n-en`) | `r35-inventory-jsdom`, `r35-codes`, `r35-pdf-roundtrip`, `r35-i18n` |
-| `cf-r35.css` | Estilos de la R35 (maquetación comprobada en Chrome real con cinco tamaños de pantalla) | `r35-build`, `r35-inventory-jsdom` |
+| `cf-r35-inventory.js` | Código y foto de cada artículo, modo selección con IMPRIMIR / FORMATO / CÓDIGO NUEVO, etiquetas en PDF, hoja de control y escáner con cola de envío; sus textos fijos en inglés (bloque `i18n-en`) | `r35-inventory-jsdom`, `r35-codes`, `r35-pdf-roundtrip`, `r35-i18n` |
+| `cf-r35.css` | Estilos de la R35 y la R36 (selección y barra de acciones, cuadrícula del Inicio; maquetación comprobada en Chrome real con cinco tamaños de pantalla) | `r35-build`, `r35-inventory-jsdom`, `r36-docs` |
 | `cf-r14-native.js` | Temporizadores y diagnóstico de plugins nativos | `r14-idioma-avisos-documentos` |
 | `cf-r18-features.js` | Agenda: inventario, planos y partes PDF | `r18-agenda-inventory-documents` |
 | `cf-r20-payments.js` | Cobros y recordatorios (solo abre borradores) | `r20-cobros-consentimiento` |
@@ -163,15 +169,15 @@ con un libro de Google Sheets simulado en memoria. **No sustituyen** a probar la
 | `r34-web-platform.test.cjs` | `CFWeb`: ventana de Google, token en memoria, descargas y mensajes de error |
 | `r34-google-auth-web.test.cjs` | `cf-google-auth.js` en el navegador: reconexión, renovación, cierre de sesión, y que iOS y Android no cambian |
 | `r34-page-web-jsdom.test.cjs` | La aplicación completa en modo web: acceso, código de 4 cifras, bloqueo, factura con descarga y copia de seguridad |
-| `r35-core.test.cjs` | Reglas puras: fechas y avisos (también con cambio de hora), precio e IVA, facturas sin pagar, gastos, escaneo y antirrebote, cola de stock, códigos y etiquetas |
-| `r35-backend.test.cjs` | Acciones de Sheets: campos del evento, ajustes de stock por lotes (repetir un envío no resta dos veces), códigos únicos |
-| `r35-codes.test.cjs` | Generar y leer QR, DataMatrix y Code 128 con ruido, giros y tamaños distintos |
+| `r35-core.test.cjs` | Reglas puras: fechas y avisos (también con cambio de hora), precio e IVA, facturas sin pagar, gastos, escaneo y antirrebote, cola de stock, prefijo del código, geometría de las etiquetas en todas las hojas y símbolos, orden de impresión y círculos de la selección |
+| `r35-backend.test.cjs` | Acciones de Sheets: campos del evento, ajustes de stock por lotes (repetir un envío no resta dos veces), códigos únicos, formato `AAA-XXXXXX` y `codigoTipo` |
+| `r35-codes.test.cjs` | Generar y leer QR, DataMatrix y Code 128 con ruido, giros y tamaños distintos, y con la geometría real de cada etiqueta |
 | `r35-page-jsdom.test.cjs` | La aplicación completa: evento con preparación y precio, avisos, panel de la agenda, facturar un evento y Pendientes |
-| `r35-inventory-jsdom.test.cjs` | La aplicación completa: códigos, foto, etiquetas, hoja de control y escáner (cámara simulada, lector USB, sin conexión, reintentos) |
-| `r35-pdf-roundtrip.test.cjs` | El PDF de etiquetas convertido a imagen y leído por un decodificador independiente (zxing-cpp; se omite si falta) |
+| `r35-inventory-jsdom.test.cjs` | La aplicación completa: códigos con el prefijo del tipo, foto, etiquetas, modo selección (marcar, filtrar, imprimir, formato, código nuevo), hoja de control y escáner (cámara simulada, lector USB, sin conexión, reintentos) |
+| `r35-pdf-roundtrip.test.cjs` | El PDF de etiquetas convertido a imagen y leído por un decodificador independiente (zxing-cpp; se omite si falta), y dónde queda cada cosa (símbolo, nombre y número) con las posiciones del PDF (pdftotext) |
 | `r35-build.test.cjs` | Permisos de cámara en iOS y Android, paso de compilación de los códigos, dependencias fijadas y reglas de maquetación |
 | `r35-i18n.test.cjs` | Textos en inglés de las pantallas nuevas: cada frase del diccionario existe tal cual en la página, y la página real, con datos, no deja ningún texto fijo sin traducir |
-| `r35-docs.test.cjs` | Que las cifras y los pasos de `CAMBIOS_R35.md` e `INSTRUCCIONES_R35.md` sigan siendo ciertos |
+| `r36-docs.test.cjs` | Que las cifras y los pasos de `CAMBIOS_R36.md` e `INSTRUCCIONES_R36.md` sigan siendo ciertos (la tabla de letras, las barras apiladas, el orden, los botones de la selección y el Inicio) |
 
 `tests/r34-web-fakes.cjs` y `tests/r35-page-harness.cjs` no son pruebas: son los auxiliares con los que las pruebas simulan Google, el SDK de
 Firebase, el móvil y el reparto de archivos.
@@ -179,7 +185,7 @@ Firebase, el móvil y el reparto de archivos.
 ## 7. Cómo sacar una edición nueva
 
 1. Haz los cambios y sus pruebas.
-2. `node tools/bump-version.cjs R36` enseña los cambios del número de edición; añade `--write` para aplicarlos
+2. `node tools/bump-version.cjs R37` enseña los cambios del número de edición; añade `--write` para aplicarlos
    (identificador de compilación, nombres de artefacto y versión de `package.json` y del lock).
 3. `npm test`.
 4. Sube a GitHub: los workflows usan `npm ci`, así que `package-lock.json` debe subirse siempre con `package.json`.
@@ -190,8 +196,8 @@ Firebase, el móvil y el reparto de archivos.
 - `firestore.rules` se entrega **cerrado**: mientras ponga `REEMPLAZAR_UID_ADMIN`, nadie puede leer la bandeja de sugerencias.
   `npm run set:admin-uid -- <UID>` lo configura y `-- --check` lo comprueba.
 - `firebase.json` añade una política de seguridad de contenido (CSP) al panel de administración. Se escribió sin poder abrir el
-  panel en un navegador real: si el inicio de sesión falla tras desplegar, mira el apartado 4.3 de `INSTRUCCIONES_R35.md`.
-- La clave web de Firebase es pública por diseño, pero conviene restringirla en Google Cloud (pasos en el apartado 4.2 de `INSTRUCCIONES_R35.md`).
+  panel en un navegador real: si el inicio de sesión falla tras desplegar, mira el apartado 4.3 de `INSTRUCCIONES_R36.md`.
+- La clave web de Firebase es pública por diseño, pero conviene restringirla en Google Cloud (pasos en el apartado 4.2 de `INSTRUCCIONES_R36.md`).
 - **Modo web (Windows)**: el token de acceso de Google dura una hora y vive **solo en memoria** (no se guarda en `localStorage`,
   `sessionStorage`, `IndexedDB` ni cookies); Firebase se usa con persistencia en memoria y se cierra en cuanto termina el acceso.
   El servidor local responde solo a `localhost`, `127.0.0.1` y `[::1]`, solo lee (GET y HEAD) y no sirve `node_modules` ni ficheros
