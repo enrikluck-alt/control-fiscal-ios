@@ -163,6 +163,7 @@ function onOpenItem(item){
  shownItem=item||null;kindTouched=false;
  shownKind=C.kindOf(item,prefs.read().kind);          // el símbolo que tiene el artículo; si no tiene, el último que se eligió
  renderCodeBox();
+ onOpenStock(item||null);
  const status=$('cfInventoryPhotoStatus');
  if(status&&!status.textContent)status.textContent='';
 }
@@ -178,7 +179,55 @@ function kindForSave(previous){
  return C.KINDS.includes(text(previous.codigoTipo))?text(previous.codigoTipo):undefined;
 }
 
+/* ============================ Ficha: material propio (con máximo) o consumible (R37) ============================ */
+/* «Material propio» (altavoces, truss, cables…): las unidades que tienes son siempre las mismas, así que hay un MÁXIMO y sumar nunca lo pasa.
+   «Consumible» (automáticos, cinta, fusibles…): no hay tope porque se puede comprar más. Los artículos anteriores a la R37 quedan como
+   consumibles (sin tope, igual que antes) hasta que se les ponga un máximo; uno nuevo propone «material propio». */
+const stockUi={kind:'propio',kindTouched:false,maxTouched:false,editing:false};
+function stockNote(){
+ const el=$('cfR37StockNote');if(!el)return;
+ if(stockUi.kind==='consumible'){el.textContent='Sin tope: puedes sumar todas las unidades que compres.';return;}
+ const max=Math.max(0,C.round3(C.num($('invItemMax')?.value)));
+ el.textContent=max>0?tr('Sumar con el escáner o con ＋ 1 nunca pasará de')+' '+max+'. '+tr('Si compras más, sube este número.'):'Escribe cuántas unidades tienes en total.';
+}
+// El máximo acompaña a la cantidad mientras nadie lo haya escrito: un artículo nuevo de 4 unidades queda con máximo 4 sin hacer nada más.
+function followQuantity(){
+ const max=$('invItemMax'),qty=$('invItemQty');if(!max||!qty||stockUi.maxTouched)return;
+ const n=Math.max(0,C.round3(C.num(qty.value)));max.value=n>0?String(n):'';
+}
+function setStockKind(kind,byUser){
+ stockUi.kind=kind==='consumible'?'consumible':'propio';if(byUser)stockUi.kindTouched=true;
+ for(const b of doc().querySelectorAll('#cfR37StockBox [data-cf-kind]')){const on=b.dataset.cfKind===stockUi.kind;b.setAttribute('aria-checked',on?'true':'false');b.classList.toggle('active',on);}
+ const row=$('cfR37MaxRow');if(row)row.hidden=stockUi.kind!=='propio';
+ if(stockUi.kind==='propio')followQuantity();
+ stockNote();
+}
+function onOpenStock(item){
+ stockUi.kindTouched=false;stockUi.editing=!!item;stockUi.maxTouched=!!item&&C.hasMax(item);
+ const max=$('invItemMax');if(max)max.value=item&&C.hasMax(item)?String(C.stockMax(item)):'';
+ setStockKind(item?(C.hasMax(item)?'propio':'consumible'):C.defaultStockKind(items(),formCategory()));
+}
+// En un artículo nuevo, al elegir su tipo se propone lo que ya tienen los demás de ese tipo (si todos son consumibles, consumible).
+function stockCategoryChanged(){
+ if(stockUi.editing||stockUi.kindTouched)return;
+ setStockKind(C.defaultStockKind(items(),formCategory()));
+}
+// Existencias que se guardan con el artículo: {fields,remove} o {error}. `quantity` es la cantidad escrita en la ficha.
+function readStock(quantity){
+ if(stockUi.kind==='consumible')return {fields:{consumible:true},remove:['maximo']};
+ const fields={consumible:false,maximo:Math.max(0,C.round3(C.num($('invItemMax')?.value)))};
+ const problem=C.stockProblem({...fields,cantidad:quantity});
+ return problem?{error:problem}:{fields,remove:[]};
+}
+
 /* ============================ Lista de inventario: código visible ============================ */
+// Lo que se ve bajo el nombre: el máximo y cuántas unidades están fuera (material propio) o «consumible». Un artículo antiguo sin esos datos no lleva nada.
+function stockChip(item){
+ const max=C.stockMax(item);
+ if(max>0){const out=C.unitsOut(item);return {kind:'own',out,text:'🔒 '+tr('máx.')+' '+max+' · '+(out>0?out+' '+tr('fuera'):tr('completo'))};}
+ if(C.truthy(item?.consumible))return {kind:'cons',out:0,text:'🛒 '+tr('consumible')};
+ return null;
+}
 function decorateList(){
  const wrap=$('inventoryList');if(!wrap)return;
  for(const card of wrap.querySelectorAll('.stockCard')){
@@ -191,6 +240,9 @@ function decorateList(){
   tag.textContent=code?'🏷 '+code:'🏷 sin código';
   if(!code)tag.dataset.missing='1';
   meta.after(tag);
+  card.querySelector('.cfR37Stock')?.remove();
+  const chip=stockChip(item);
+  if(chip){const el=doc().createElement('div');el.className='cfR37Stock '+chip.kind;el.textContent=chip.text;if(chip.out)el.dataset.out='1';tag.after(el);}
  }
  const missing=items().filter(i=>!displayCode(i.codigo)).length;
  const hint=$('cfR35InvHint');
@@ -470,7 +522,7 @@ function updateSelectionBar(){
   all.textContent=[...shown].length&&[...shown].every(id=>sel.ids.has(id))?'NINGUNO':'TODOS';
  }
  const none=!n||sel.busy;
- for(const id of ['cfR36SelPrint','cfR36SelFormat','cfR36SelRenew']){const b=$(id);if(b)b.disabled=none;}
+ for(const id of ['cfR36SelPrint','cfR36SelFormat','cfR36SelRenew','cfR37SelOwn','cfR37SelCons']){const b=$(id);if(b)b.disabled=none;}
  const badge=$('cfR36SelPrintN');if(badge)badge.textContent=n?'('+n+')':'';
 }
 function setSelecting(on){
@@ -514,6 +566,34 @@ async function printSelection(){
    +(how==='descargado'?'. El PDF se ha descargado: ábrelo e imprímelo al 100 % (sin «ajustar a la página»).':'. Elige tu impresora (AirPrint) o comparte el PDF.'),failed?'err':'ok');
  }catch(e){selMessage(e.message||String(e),'err');}
  finally{sel.busy=false;updateSelectionBar();}
+}
+// «Material propio» / «Consumible» para todo lo marcado, de una vez: el máximo pasa a ser lo que hay ahora, o se quita el tope.
+async function setLimits(kind){
+ if(sel.busy)return;
+ const chosen=selectedNow();if(!chosen.length)return;
+ const own=kind!=='consumible',n=chosen.length,noun=tr(plural(n,'artículo','artículos'));
+ const question=own
+  ?tr('Material propio para')+' '+n+' '+noun+'. '+tr('Su máximo será la cantidad que hay ahora en cada uno (o el que ya tenían, si es mayor): sumar con el escáner nunca pasará de ahí.')+'\n\n'+tr('Si ahora hay material fuera (en un evento), ponle después en su ficha el total que tienes de verdad.')+'\n\n'+tr('¿Continuar?')
+  :tr('Consumible para')+' '+n+' '+noun+'. '+tr('No tendrán máximo: podrás sumar todo lo que compres.')+'\n\n'+tr('¿Continuar?');
+ if(!(typeof root.confirm==='function'&&root.confirm(question)))return;
+ sel.busy=true;updateSelectionBar();selMessage('Guardando…');
+ try{
+  let done=0,bad=0;
+  const plan=chosen.map(i=>({id:String(i.id),...C.limitPatch(i,own?'propio':'consumible')}));
+  for(let i=0;i<plan.length;i+=400){
+   const r=await root.callAction({accion:'guardarLimitesInventario',limites:JSON.stringify(plan.slice(i,i+400))});
+   for(const a of r.asignados||[]){
+    const item=items().find(x=>String(x.id)===String(a.id));
+    if(item){item.consumible=!!a.consumible;if(a.consumible)delete item.maximo;else item.maximo=a.maximo;}
+    done++;
+   }
+   bad+=(r.rechazados||[]).length;
+  }
+  store.set('cf_inventory',items());
+  try{root.renderInventory?.();}catch(_){/* la lista se pintará al abrirla */}
+  selMessage('✅ '+done+' '+plural(done,'artículo','artículos')+' '+(own?'como material propio':'como consumible')+(bad?' · '+bad+' no se pudieron guardar':'')+'.',bad?'err':'ok');
+ }catch(e){selMessage(e.message||String(e),'err');}
+ finally{sel.busy=false;decorateSelection();}
 }
 async function renewSelection(){
  if(sel.busy)return;
@@ -618,7 +698,7 @@ function applyLocal(item,delta){
  return result;
 }
 function handleCode(raw,source='manual'){
- const res=C.applyScan(scan.session,raw,items(),Date.now());
+ const res=C.applyScan(scan.session,raw,items(),Date.now(),source==='photo'?{debounceMs:0}:{});   // dos fotos seguidas de la misma etiqueta cuentan las dos
  scan.session=res.session;
  const e=res.effect;
  switch(e.kind){
@@ -630,16 +710,20 @@ function handleCode(raw,source='manual'){
    beep('error');showResult('warn','Código no registrado',e.code+' · No pertenece a ningún artículo del inventario.');
    break;
   case 'blocked':
-   beep('error');showResult('warn',text(e.item.articulo)+': no queda stock',e.mode==='restar'?'No se puede restar más: ya está a 0.':'');
+   beep('error');
+   if(e.reason==='maximo')showResult('warn',text(e.item.articulo)+': ya están todas','Tienes '+e.max+' en total y ya constan '+e.before+' en el almacén, así que no se puede sumar más. Si has comprado más, sube el máximo en la ficha del artículo.');
+   else showResult('warn',text(e.item.articulo)+': no queda stock',e.mode==='restar'?'No se puede restar más: ya está a 0.':'');
    break;
   case 'delta':{
    applyLocal(e.item,e.delta);
    beep(e.low||e.out?'low':'ok');
    const unit=e.unit,sign=e.delta>0?'+':'−';
    const notes=[];
-   if(e.partial)notes.push('Solo había '+e.before);
+   if(e.capped)notes.push('Máximo '+e.max+': solo se ha sumado '+Math.abs(e.delta));
+   else if(e.partial)notes.push('Solo había '+e.before);
+   if(e.full&&e.delta>0)notes.push('✔ Completo');
    if(e.out)notes.push('⚠ Sin stock');else if(e.low)notes.push('⚠ Stock bajo (mínimo '+C.num(e.item.minimo)+')');
-   showResult(e.delta>0?'sumar':(e.low||e.out?'warn':'restar'),sign+Math.abs(e.delta)+' · '+text(e.item.articulo),'Quedan '+e.after+' '+unit+(notes.length?' · '+notes.join(' · ')+'.':''));
+   showResult(e.delta>0?'sumar':(e.low||e.out?'warn':'restar'),sign+Math.abs(e.delta)+' · '+text(e.item.articulo),'Quedan '+e.after+(e.max>0?' de '+e.max:'')+' '+unit+(notes.length?' · '+notes.join(' · ')+'.':''));
    scheduleFlush();
    break;
   }
@@ -682,14 +766,17 @@ async function flush(){
   const missing=(result.notFound||[]).map(String);
   for(const id of missing)delete scan.queue[id];
   saveQueue();
-  // Lo que confirma Google manda; encima se vuelve a poner lo escaneado mientras tanto.
+  // Lo que confirma Google manda; encima se vuelve a poner lo escaneado mientras tanto (sin pasar del máximo, en el material propio).
+  let limited=0;
   for(const row of result.items||[]){
    const item=items().find(i=>String(i.id)===String(row.id));
-   if(item)item.cantidad=Math.max(0,round3(C.num(row.cantidad)+C.num(scan.queue[String(row.id)])));
+   if(row.limitado)limited++;
+   if(item)item.cantidad=C.applyDelta({...item,cantidad:row.cantidad},C.num(scan.queue[String(row.id)])).after;
   }
   persistItems();refreshListSoon();
   scan.retry=0;scan.failToasted=false;
-  setSync(missing.length?'✓ Guardado. '+missing.length+' '+plural(missing.length,'artículo ya no existe','artículos ya no existen')+' y se ha ignorado.':'✓ Stock guardado en Google Sheets.','ok');
+  setSync((missing.length?'✓ Guardado. '+missing.length+' '+plural(missing.length,'artículo ya no existe','artículos ya no existen')+' y se ha ignorado.':'✓ Stock guardado en Google Sheets.')
+   +(limited?' '+limited+' '+plural(limited,'artículo superaba','artículos superaban')+' el máximo y se ha ajustado.':''),limited?'warn':'ok');
   if(pending())scheduleFlush(600);
   return true;
  }catch(e){
@@ -713,7 +800,7 @@ function afterLoad(list){
  ensureLoaded();
  for(const [id,delta] of Object.entries(scan.queue)){
   const item=(list||items()).find(i=>String(i.id)===String(id));
-  if(item)item.cantidad=Math.max(0,round3(C.num(item.cantidad)+delta));
+  if(item)item.cantidad=C.applyDelta(item,delta).after;
  }
  if(pending())scheduleFlush(1500);
 }
@@ -725,22 +812,41 @@ function adjust(id,delta){
  const item=items().find(i=>String(i.id)===String(id));
  if(!item)return false;
  const result=applyLocal(item,Number(delta)||0);
- if(!result.applied)return false;
+ if(!result.applied){
+  // Material propio que ya está completo: el ＋ 1 no hace nada, y se dice por qué.
+  if(result.capped)toast('Ya están todas las unidades','Tienes '+result.max+' «'+text(item.articulo)+'» en total. Si has comprado más, edita el artículo y sube el máximo.');
+  return false;
+ }
  scheduleFlush();
  return true;
 }
 /* ---- Cámara ---- */
+// Qué ve la página de la cámara: sirve para saber por qué el iPhone no la ofrece (dirección no segura, API ausente…).
+function cameraDiagnostic(){
+ const n=root.navigator,l=root.location;
+ return 'Diagnóstico: '+(l?.protocol||'?')+'//'+(l?.host||'')+' · contexto seguro: '+(root.isSecureContext===false?'no':root.isSecureContext===true?'sí':'?')
+  +' · cámara en directo: '+(n?.mediaDevices?.getUserMedia?'sí':'no')+' · '+(root.Capacitor?.isNativePlatform?.()?'app instalada':'navegador');
+}
 function cameraMessage(message){
  const off=$('cfR35ScanOff');if(!off)return;
  off.hidden=!message;off.textContent=message||'';
+ // Sin cámara en directo, hacer una foto a la etiqueta pasa a ser el botón principal y se enseña qué ha impedido abrirla.
+ const photo=$('cfR37ScanPhoto');if(photo)photo.classList.toggle('primary',!!message);
+ const diag=$('cfR37ScanDiag');if(diag){diag.hidden=!message;diag.textContent=message?cameraDiagnostic():'';}
 }
 async function startCamera(){
  const video=$('cfR35ScanVideo');
  if(!video)return;
- if(!root.navigator?.mediaDevices?.getUserMedia){cameraMessage('Este dispositivo no permite usar la cámara aquí. Escribe el código o usa un lector USB.');return;}
+ if(!root.navigator?.mediaDevices?.getUserMedia){
+  cameraMessage(root.isSecureContext===false
+   ?'La cámara en directo no funciona en una dirección no segura (http). Haz una foto a la etiqueta con el botón de abajo, o escribe el código.'
+   :'Este dispositivo no deja usar la cámara en directo aquí. Haz una foto a la etiqueta con el botón de abajo, o escribe el código.');
+  return;
+ }
  try{
-  const lib=await loadLib();
+  const libLoading=loadLib();libLoading.catch(()=>{});          // la biblioteca de lectura se carga mientras se espera a la cámara
   scan.stream=await root.navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  const lib=await libLoading;
   if(!scan.open){stopCamera();return;}
   video.srcObject=scan.stream;video.setAttribute('playsinline','');video.muted=true;
   await video.play?.();
@@ -753,11 +859,44 @@ async function startCamera(){
   tick();
  }catch(e){
   const name=text(e?.name);
-  cameraMessage(name==='NotAllowedError'||name==='SecurityError'?'La cámara está bloqueada. Permite el acceso a la cámara en los ajustes del dispositivo, o escribe el código a mano.'
-   :name==='NotFoundError'||name==='OverconstrainedError'?'No se ha encontrado ninguna cámara. Escribe el código o usa un lector USB.'
-   :'No se pudo abrir la cámara: '+(e?.message||e));
+  cameraMessage(name==='NotAllowedError'||name==='SecurityError'?'La cámara está bloqueada. Permite el acceso a la cámara en los ajustes del dispositivo (en el iPhone: Ajustes › Control Fiscal › Cámara), haz una foto a la etiqueta o escribe el código a mano.'
+   :name==='NotFoundError'||name==='OverconstrainedError'?'No se ha encontrado ninguna cámara. Haz una foto a la etiqueta, escribe el código o usa un lector USB.'
+   :'No se pudo abrir la cámara: '+(e?.message||e)+'. Puedes hacer una foto a la etiqueta o escribir el código.');
  }
 }
+/* ---- Foto de la etiqueta (R37): el plan B que funciona en cualquier iPhone, aunque la página no pueda abrir la cámara en directo ---- */
+// La foto se lee a varios tamaños, con los dos binarizadores y también girada: una foto de móvil es grande y la etiqueta suele ocupar poco.
+async function readPhotoCode(file){
+ const lib=await loadLib(),image=await decodeImage(file);
+ try{
+  let last=0;
+  for(const side of [1280,1920,800]){
+   const size=C.fitSize(image.width,image.height,side);
+   if(size.width===last)continue;last=size.width;
+   const canvas=doc().createElement('canvas');canvas.width=size.width;canvas.height=size.height;
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});if(!ctx)throw Error('Este dispositivo no puede preparar la foto.');
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,size.width,size.height);ctx.drawImage(image.source,0,0,size.width,size.height);
+   const data=ctx.getImageData(0,0,size.width,size.height).data,luma=new Uint8ClampedArray(size.width*size.height);
+   for(let i=0,j=0;j<luma.length;i+=4,j++)luma[j]=(data[i]*77+data[i+1]*150+data[i+2]*29)>>8;
+   for(const global of [false,true]){
+    const found=lib.decode(luma,size.width,size.height,{only:OWN_FORMATS,global,rotated:true});
+    if(found?.text)return found.text;
+    await new Promise(r=>root.setTimeout(r,0));                // deja respirar a la pantalla entre intento e intento
+   }
+  }
+ }finally{image.release();}
+ return '';
+}
+async function scanPhotoFile(file){
+ if(!file)return null;
+ showResult('info','Leyendo la foto…','');
+ try{
+  const found=await readPhotoCode(file);
+  if(!found){beep('error');showResult('warn','No se ha encontrado ningún código en la foto','Acércate hasta que la etiqueta ocupe buena parte de la foto, con buena luz y bien enfocada, e inténtalo otra vez.');return null;}
+  return handleCode(found,'photo');
+ }catch(e){beep('error');showResult('warn','No se pudo leer la foto',e?.message||String(e));return null;}
+}
+function pickScanPhoto(){const input=$('cfR37ScanPhotoInput');if(input){input.value='';input.click();}}
 function stopCamera(){
  if(scan.timer){root.clearTimeout(scan.timer);scan.timer=0;}
  try{scan.stream?.getTracks?.().forEach(t=>t.stop());}catch(_){/* nada */}
@@ -804,8 +943,11 @@ async function openScan(){
  const p=scanPrefs.read();
  scan.session=C.newSession({mode:'restar',qty:p.qty,oneShot:p.oneShot});scan.sound=p.sound;
  ensureLoaded();scan.open=true;
+ // Abierto desde Inicio nada más arrancar, la lista aún puede estar vacía: se usa la copia guardada en este dispositivo mientras llega la de Google.
+ if(!items().length){const cached=store.get('cf_inventory',[]);if(Array.isArray(cached)&&cached.length)root.CFR18ReplaceInventory?.(cached);}
+ const loading=!items().length;
  const result=$('cfR35ScanResult');if(result){result.hidden=true;result.innerHTML='';}
- cameraMessage('');setSync('');
+ cameraMessage('');setSync(loading?'Cargando el inventario…':'');
  modal.classList.remove('hidden');
  renderScanUi();
  try{scan.audio=scan.audio||new (root.AudioContext||root.webkitAudioContext)();scan.audio.resume?.();}catch(_){/* sin audio */}
@@ -814,7 +956,7 @@ async function openScan(){
  const touch='ontouchstart' in root||(root.navigator?.maxTouchPoints||0)>0;
  if(!touch)$('cfR35ScanManual')?.focus();
  startCamera();
- Promise.resolve(root.loadInventory?.(false)).then(()=>{if(scan.open){renderScanUi();}}).catch(()=>{});
+ Promise.resolve(root.loadInventory?.(false)).then(()=>{if(scan.open){if(loading&&!pending())setSync('');renderScanUi();}}).catch(()=>{});
 }
 async function closeScan(){
  if(!scan.open&&$('cfR35ScanModal')?.classList.contains('hidden'))return;
@@ -851,6 +993,10 @@ function init(){
   if(t.closest('#cfR36SelPrint')){printSelection();return;}
   if(t.closest('#cfR36SelFormat')){openLabels([...sel.ids]);return;}
   if(t.closest('#cfR36SelRenew')){renewSelection();return;}
+  if(t.closest('#cfR37SelOwn')){setLimits('propio');return;}
+  if(t.closest('#cfR37SelCons')){setLimits('consumible');return;}
+  const kind=t.closest('#cfR37StockBox [data-cf-kind]');if(kind){setStockKind(kind.dataset.cfKind,true);return;}
+  if(t.closest('#cfR37ScanPhoto')){pickScanPhoto();return;}
  });
  // En modo selección, tocar una tarjeta (o el círculo de un tipo) la marca en vez de hacer lo de siempre: va en la fase de captura.
  d.addEventListener('click',event=>{
@@ -866,13 +1012,16 @@ function init(){
   else if(t?.id==='cfR35ScanOnce')setOnce(t.checked);
   else if(t?.id==='cfR35ScanSound')setSound(t.checked);
   else if(t?.id==='cfR35CodeKind')codeKindChanged();
-  else if(t?.id==='invItemCategory')renderCodeBox();            // el prefijo del código nuevo sigue al tipo de material elegido
+  else if(t?.id==='invItemCategory'){renderCodeBox();stockCategoryChanged();}            // el prefijo del código nuevo sigue al tipo de material elegido
+  else if(t?.id==='cfR37ScanPhotoInput')scanPhotoFile(t.files&&t.files[0]);
   else if(t?.closest?.('#cfR35LabelsModal'))labelsChanged(event);
  });
  d.addEventListener('input',event=>{
   const id=event.target?.id;
   if(id==='cfR35LabSearch')labelsChanged(event);
   else if(id==='cfInventoryNewTypeName')renderCodeBox();         // …y al nombre del tipo nuevo mientras se escribe
+  else if(id==='invItemQty'){followQuantity();stockNote();}      // R37: el máximo acompaña a la cantidad hasta que se escribe a mano
+  else if(id==='invItemMax'){stockUi.maxTouched=true;stockNote();}
  });
  d.addEventListener('keydown',event=>{
   const t=event.target;
@@ -938,9 +1087,6 @@ root.CFi18n?.addTranslations?.({en:{
  'Stock sin enviar':'Stock not sent',
  'Los cambios de stock se han guardado en este dispositivo y se enviarán a Google cuando haya conexión.':'The stock changes were saved on this device and will be sent to Google when there is a connection.',
  'Stock pendiente de enviar':'Stock waiting to be sent',
- 'Este dispositivo no permite usar la cámara aquí. Escribe el código o usa un lector USB.':'This device does not allow using the camera here. Type the code or use a USB reader.',
- 'La cámara está bloqueada. Permite el acceso a la cámara en los ajustes del dispositivo, o escribe el código a mano.':'The camera is blocked. Allow camera access in the device settings, or type the code by hand.',
- 'No se ha encontrado ninguna cámara. Escribe el código o usa un lector USB.':'No camera was found. Type the code or use a USB reader.',
  'Linterna no disponible':'Torch not available',
  'Este dispositivo no deja encender la linterna desde la app.':'This device does not allow turning on the torch from the app.',
  '🏷️ Etiquetas para las estanterías':'🏷️ Shelf labels',
@@ -1007,12 +1153,50 @@ root.CFi18n?.addTranslations?.({en:{
  'artículos':'items',
  'Llevarán las 3 primeras letras de su tipo de material (ALT-, CAB-, TRU-…).':'They will start with the first 3 letters of their material type (ALT-, CAB-, TRU-…).',
  'Las etiquetas ya pegadas con el código antiguo dejarán de funcionar y habrá que imprimirlas otra vez.':'Labels already stuck on with the old code will stop working and will have to be printed again.',
- '¿Continuar?':'Continue?'
+ '¿Continuar?':'Continue?',
+ 'La cámara en directo no funciona en una dirección no segura (http). Haz una foto a la etiqueta con el botón de abajo, o escribe el código.':'The live camera does not work on an insecure address (http). Take a photo of the label with the button below, or type the code.',
+ 'Este dispositivo no deja usar la cámara en directo aquí. Haz una foto a la etiqueta con el botón de abajo, o escribe el código.':'This device does not allow the live camera here. Take a photo of the label with the button below, or type the code.',
+ 'La cámara está bloqueada. Permite el acceso a la cámara en los ajustes del dispositivo (en el iPhone: Ajustes › Control Fiscal › Cámara), haz una foto a la etiqueta o escribe el código a mano.':'The camera is blocked. Allow camera access in the device settings (on iPhone: Settings › Control Fiscal › Camera), take a photo of the label or type the code by hand.',
+ 'No se ha encontrado ninguna cámara. Haz una foto a la etiqueta, escribe el código o usa un lector USB.':'No camera was found. Take a photo of the label, type the code or use a USB reader.',
+ 'ESCANEAR':'SCAN',
+ 'SUMA O RESTA STOCK CON LA CÁMARA':'ADD OR SUBTRACT STOCK WITH THE CAMERA',
+ '📸 HACER FOTO A LA ETIQUETA':'📸 TAKE A PHOTO OF THE LABEL',
+ 'Leyendo la foto…':'Reading the photo…',
+ 'No se ha encontrado ningún código en la foto':'No code was found in the photo',
+ 'Acércate hasta que la etiqueta ocupe buena parte de la foto, con buena luz y bien enfocada, e inténtalo otra vez.':'Move closer until the label fills a good part of the photo, with good light and in focus, and try again.',
+ 'No se pudo leer la foto':'The photo could not be read',
+ 'Cargando el inventario…':'Loading the inventory…',
+ 'Guardando…':'Saving…',
+ 'Tipo de existencias':'Stock type',
+ '🔒 MATERIAL PROPIO':'🔒 OWN EQUIPMENT',
+ 'Siempre tengo las mismas unidades':'I always have the same units',
+ '🛒 CONSUMIBLE':'🛒 CONSUMABLE',
+ 'Puedo comprar más':'I can buy more',
+ 'Unidades que tengo en total (máximo)':'Total units I own (maximum)',
+ 'Ej. 4':'e.g. 4',
+ 'Sin tope: puedes sumar todas las unidades que compres.':'No cap: you can add as many units as you buy.',
+ 'Escribe cuántas unidades tienes en total.':'Enter how many units you own in total.',
+ 'Sumar con el escáner o con ＋ 1 nunca pasará de':'Adding with the scanner or with ＋ 1 will never go above',
+ 'Si compras más, sube este número.':'If you buy more, raise this number.',
+ 'Indica cuántas unidades tienes en total (el máximo).':'Enter how many units you own in total (the maximum).',
+ 'Ya están todas las unidades':'All the units are already here',
+ 'máx.':'max.',
+ 'fuera':'out',
+ 'completo':'complete',
+ 'consumible':'consumable',
+ 'MATERIAL PROPIO':'OWN EQUIPMENT',
+ 'CONSUMIBLE':'CONSUMABLE',
+ 'Material propio para':'Own equipment for',
+ 'Su máximo será la cantidad que hay ahora en cada uno (o el que ya tenían, si es mayor): sumar con el escáner nunca pasará de ahí.':'The maximum of each will be the quantity there is now (or the one it already had, if higher): adding with the scanner will never go above it.',
+ 'Si ahora hay material fuera (en un evento), ponle después en su ficha el total que tienes de verdad.':'If some equipment is out right now (at an event), later enter the real total you own in its record.',
+ 'Consumible para':'Consumable for',
+ 'No tendrán máximo: podrás sumar todo lo que compres.':'They will have no maximum: you will be able to add everything you buy.'
 }});
 /*i18n-en:end*/
 root.CFR35Inv=Object.freeze({
  displayCode,loadLib,assignCode,carryOver,newUniqueCode,assignMissingCodes,renewCodes,preparePhoto,pickPhoto,onOpenItem,currentItemId,kindForSave,decorateList,afterLoad,
  symbolSvg,buildLabels,buildControlSheet,deliverPdf,openLabels,closeLabels,labelsAll,printLabels,printControlSheet,
+ readStock,stockChip,setLimits,stockCategoryChanged,pickScanPhoto,scanPhotoFile,readPhotoCode,cameraDiagnostic,
  setSelecting,resetSelection,printSelection,renewSelection,selection:()=>({on:sel.on,ids:[...sel.ids],busy:sel.busy}),
  openScan,closeScan,handleCode,undoScan,flush,settle,adjust,pendingFor,decodeLuma,
  state:()=>({open:scan.open,session:{...scan.session,log:scan.session.log.map(e=>({...e}))},queue:{...scan.queue},inflight:scan.inflight?{lote:scan.inflight.lote,entries:scan.inflight.entries.map(e=>({...e}))}:null,flushing:scan.flushing,retry:scan.retry,lastShown:scan.lastShown})

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es" data-cf-ui-build="UI76-20261216-R36">
+<html lang="es" data-cf-ui-build="UI76-20261216-R37">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
@@ -1668,6 +1668,12 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
         <div class="chev">›</div>
       </button>
 
+      <button class="home full" id="cfR37HomeScan" type="button" onclick="window.CFR35Inv?.openScan()">
+        <div class="icon"><span style="font-size:28px">📷</span></div>
+        <div class="text"><b>ESCANEAR</b><small>SUMA O RESTA STOCK CON LA CÁMARA</small></div>
+        <div class="chev">›</div>
+      </button>
+
       <button class="home full" onclick="CFDocuments.open()">
         <div class="icon"><span style="font-size:28px">📁</span></div>
         <div class="text"><b>DOCUMENTOS</b><small>CERTIFICADOS, LICENCIAS Y CARPETAS</small></div>
@@ -1780,6 +1786,10 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
         <button id="cfR36SelFormat" class="cfR36Act" type="button" disabled><span class="cfR36Ico" aria-hidden="true">⚙</span><span>FORMATO</span></button>
         <button id="cfR36SelRenew" class="cfR36Act" type="button" disabled><span class="cfR36Ico" aria-hidden="true">🔄</span><span>CÓDIGO NUEVO</span></button>
         <button id="cfR36SelPrint" class="cfR36Act primary" type="button" disabled><span class="cfR36Ico" aria-hidden="true">🖨</span><span>IMPRIMIR <b id="cfR36SelPrintN"></b></span></button>
+      </div>
+      <div class="cfR37SelBtns2">
+        <button id="cfR37SelOwn" class="cfR36Act cfR37Act" type="button" disabled><span class="cfR36Ico" aria-hidden="true">🔒</span><span>MATERIAL PROPIO</span></button>
+        <button id="cfR37SelCons" class="cfR36Act cfR37Act" type="button" disabled><span class="cfR36Ico" aria-hidden="true">🛒</span><span>CONSUMIBLE</span></button>
       </div>
     </div>
   </div>
@@ -2130,7 +2140,7 @@ document.querySelector("#securityLock .securityBox")?.addEventListener("click", 
       </div>
 
 
-<div id="cfV76BuildIdentity" class="settingsHint" style="text-align:center;font-size:10px;padding:10px 0 2px" aria-label="Versión instalada">Control Fiscal V76 · Interfaz original · UI76-20261216-R36</div>
+<div id="cfV76BuildIdentity" class="settingsHint" style="text-align:center;font-size:10px;padding:10px 0 2px" aria-label="Versión instalada">Control Fiscal V76 · Interfaz original · UI76-20261216-R37</div>
 
     </div>
   </div>
@@ -4787,6 +4797,8 @@ async function saveInventoryItem(){
   if(obj.categoria==="__new__"){msg.className="msg err";msg.textContent="Escribe y guarda el nuevo tipo dentro del desplegable antes de guardar el artículo.";return;}
   if(!obj.articulo){msg.className="msg err";msg.textContent="Indica el nombre del material.";return;}
   if(!obj.categoria||obj.categoria==="__new__"){msg.className="msg err";msg.textContent="Crea o selecciona un tipo de material antes de guardar.";return;}
+  const stock=window.CFR35Inv?.readStock?window.CFR35Inv.readStock(obj.cantidad):null;   // R37: material propio (con máximo) o consumible
+  if(stock?.error){msg.className="msg err";msg.textContent=stock.error;return;}
   saveInventoryCategories([...getInventoryCategories(),obj.categoria]);msg.className="msg";msg.textContent="Guardando...";
   try{
     if(window.CFR35Inv){
@@ -4794,6 +4806,7 @@ async function saveInventoryItem(){
       await window.CFR35Inv.settle();
       const previous=inventoryEditingId?inventoryItems.find(x=>String(x.id)===String(inventoryEditingId)):null;
       Object.assign(obj,{...window.CFR35Inv.carryOver(previous),...obj});
+      if(stock){Object.assign(obj,stock.fields);for(const k of stock.remove||[])delete obj[k];}   // el máximo antiguo no debe volver con carryOver
       const waiting=window.CFR35Inv.pendingFor(obj.id);if(waiting)obj.cantidad=Math.max(0,obj.cantidad-waiting);
       obj.codigo=await window.CFR35Inv.assignCode(previous,obj);
       const symbol=window.CFR35Inv.kindForSave(previous);if(symbol)obj.codigoTipo=symbol;   // R36: QR, DataMatrix o código de barras
@@ -5848,7 +5861,7 @@ async function sendCFSupport(){
  if(status)status.textContent=(window.CFi18n?.t('Enviando sugerencia a los desarrolladores…')||'Enviando sugerencia a los desarrolladores…');
  try{
   if(!window.CFFeedback?.send)throw Error('No se ha cargado el sistema de sugerencias.');
-  const response=await window.CFFeedback.send({kind,message,allowReply:!!$('cfSupportReplyConsent')?.checked,appVersion:'UI76-20261216-R36'});
+  const response=await window.CFFeedback.send({kind,message,allowReply:!!$('cfSupportReplyConsent')?.checked,appVersion:'UI76-20261216-R37'});
   if(!response?.id)throw Error('Google Cloud no ha confirmado el envío.');
   if(status)status.textContent='✅ '+(window.CFi18n?.t('Sugerencia enviada a los desarrolladores.')||'Sugerencia enviada a los desarrolladores.');
   if($('cfSupportText'))$('cfSupportText').value='';
@@ -6210,6 +6223,14 @@ startAccountSystem();
       <div class="field"><label>Unidad</label><select id="invItemUnit" class="select"><option>unidades</option><option>metros</option><option>pares</option><option>juegos</option><option>cajas</option></select></div>
       <div class="field"><label>Cantidad</label><input id="invItemQty" class="input" type="number" min="0" step="1" inputmode="numeric" value="1"></div>
       <div class="field"><label>Stock mínimo</label><input id="invItemMin" class="input" type="number" min="0" step="1" inputmode="numeric" value="0"></div>
+      <div class="field full cfR37StockBox" id="cfR37StockBox"><label>Tipo de existencias</label>
+        <div class="cfR37Kind" role="radiogroup" aria-label="Tipo de existencias">
+          <button type="button" role="radio" data-cf-kind="propio" aria-checked="true" class="active"><span>🔒 MATERIAL PROPIO</span><small>Siempre tengo las mismas unidades</small></button>
+          <button type="button" role="radio" data-cf-kind="consumible" aria-checked="false"><span>🛒 CONSUMIBLE</span><small>Puedo comprar más</small></button>
+        </div>
+        <div id="cfR37MaxRow" class="cfR37MaxRow"><label for="invItemMax">Unidades que tengo en total (máximo)</label><input id="invItemMax" class="input" type="number" min="1" step="1" inputmode="numeric" placeholder="Ej. 4"></div>
+        <small id="cfR37StockNote" class="settingsHint cfR37StockNote"></small>
+      </div>
       <div class="field"><label>Ubicación</label><input id="invItemLocation" class="input" placeholder="Ubicación o zona de almacenamiento"></div>
       <div class="field"><label>Estado</label><select id="invItemStatus" class="select"><option>Disponible</option><option>En reparación</option><option>No disponible</option></select></div>
       <div class="field full"><label>Notas</label><textarea id="invItemNotes" class="textarea" placeholder="Opcional"></textarea></div>
@@ -6261,6 +6282,9 @@ startAccountSystem();
       <div id="cfR35ScanOff" class="cfR35VideoOff" hidden></div>
       <button id="cfR35ScanTorch" type="button" class="cfR35Torch" hidden aria-label="Linterna">🔦</button>
     </div>
+    <div id="cfR37ScanDiag" class="settingsHint cfR37Diag" data-cf-user-content hidden></div>
+    <button id="cfR37ScanPhoto" class="guideBtn cfR37PhotoBtn" type="button">📸 HACER FOTO A LA ETIQUETA</button>
+    <input id="cfR37ScanPhotoInput" type="file" accept="image/*" capture="environment" hidden>
     <div class="cfR35Mode" role="group" aria-label="Modo del escáner">
       <button type="button" data-mode="restar" class="active">➖ RESTAR</button>
       <button type="button" data-mode="sumar">➕ SUMAR</button>

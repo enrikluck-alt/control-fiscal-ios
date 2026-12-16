@@ -23,6 +23,20 @@ function productCode(v){
  return CODE_RE.test(out)?out:'';
 }
 const CODE_KINDS=['qr','dm','c128'];
+/* Existencias de un artículo (R37): el material propio tiene un MÁXIMO (las unidades que posee) y sumar nunca lo pasa; un consumible
+   no tiene tope porque se puede comprar más. Un artículo anterior a la R37 (sin esos campos) tampoco lo tiene.
+   Mismas reglas que cf-r35-core.js: la prueba r37-stock-limit comprueba que las dos coinciden. */
+const isTrue=v=>v===true||v==='true'||v===1||v==='1'||v==='sí'||v==='si';
+const stockMax=x=>isTrue(x&&x.consumible)?0:Math.max(0,round3(num(x&&x.maximo)));
+function cleanStock(x){
+ if(has(x.consumible))x.consumible=isTrue(x.consumible);else delete x.consumible;
+ if(has(x.maximo)){const m=round3(num(String(x.maximo).replace(',','.')));if(m>0&&m<=1000000)x.maximo=m;else delete x.maximo;}else delete x.maximo;
+ if(x.consumible===true)delete x.maximo;                  // un consumible no lleva tope
+ const max=stockMax(x),qty=Math.max(0,round3(num(x.cantidad)));
+ if(x.consumible===false&&!(max>0))throw Error('Indica cuántas unidades tienes en total (el máximo).');
+ if(max>0&&qty>max)throw Error('La cantidad ('+qty+') no puede superar el máximo ('+max+'). Si has comprado más, sube también el máximo.');
+ return x;
+}
 const DAY_RE=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 /* Campos nuevos de la agenda (R35): preparación, aviso previo, precio y facturación. Si faltan, el evento sigue siendo válido. */
 function cleanEvent(x){
@@ -455,6 +469,7 @@ async function action(p){
   if(has(x.codigoTipo)){
    x.codigoTipo=String(x.codigoTipo);if(!CODE_KINDS.includes(x.codigoTipo))throw Error('El tipo de código no es válido.');
   }else delete x.codigoTipo;
+  cleanStock(x);   // R37: material propio (con máximo) o consumible (sin tope)
   await upsert(s,'Inventario',x,'id',undefined,(known,found)=>{
    const other=has(x.codigo)&&known.find(k=>k!==found&&String(k.id)!==String(x.id)&&canonCode(k.codigo)===canonCode(x.codigo));
    if(other)throw Error('Ese código ya pertenece a «'+(other.articulo||'otro artículo')+'».');
@@ -485,9 +500,13 @@ async function action(p){
     done.push({id,articulo:old.articulo||'',antes:before,cantidad:before,minimo:num(old.minimo),unidad:old.unidad||'',repetido:true});
     continue;
    }
-   const after=Math.max(0,round3(before+delta));
+   // R37: en el material propio, sumar nunca pasa del máximo (si ya hubiera de más, no se toca lo que hay).
+   const max=stockMax(old);
+   let after=Math.max(0,round3(before+delta));
+   const limited=delta>0&&max>0&&after>Math.max(before,max);
+   if(limited)after=Math.max(before,max);
    if(after!==before||lote)batch.push({key:old._key,data:{...old,cantidad:after,...(lote?{lotes:[...seen,lote].slice(-8)}:{})}});
-   done.push({id,articulo:old.articulo||'',antes:before,cantidad:after,minimo:num(old.minimo),unidad:old.unidad||''});
+   done.push({id,articulo:old.articulo||'',antes:before,cantidad:after,minimo:num(old.minimo),unidad:old.unidad||'',...(max>0?{maximo:max}:{}),...(limited?{limitado:true}:{})});
   }
   await revisions(s,'Inventario',batch);
   return {ok:true,items:done,notFound};
@@ -510,6 +529,25 @@ async function action(p){
   }
   await revisions(s,'Inventario',batch);
   return {ok:true,asignados:assigned,rechazados:rejected};
+ }
+ case 'guardarLimitesInventario':{
+  /* R37 · Marca de una vez varios artículos como material propio (con máximo) o como consumibles (sin tope): [{id,consumible,maximo}].
+     Cada artículo se valida por separado: los que no se pueden cambiar se devuelven en `rechazados` y el resto se guarda. */
+  const list=parseJSON(p.limites,[]);
+  if(!Array.isArray(list)||!list.length)throw Error('No hay artículos que cambiar.');
+  if(list.length>500)throw Error('Demasiados artículos a la vez.');
+  const known=await items(s,'Inventario'),batch=[],done=[],rejected=[];
+  for(const a of list){
+   const id=String(a&&a.id||''),old=known.find(k=>String(k.id)===id);
+   if(!old){rejected.push({id,motivo:'No existe el artículo.'});continue;}
+   const next={...old,consumible:isTrue(a.consumible)};
+   if(next.consumible)delete next.maximo;else next.maximo=a.maximo;
+   try{cleanStock(next);}catch(e){rejected.push({id,motivo:e.message});continue;}
+   batch.push({key:old._key,data:next});
+   done.push({id,consumible:next.consumible,...(next.maximo?{maximo:next.maximo}:{})});
+  }
+  await revisions(s,'Inventario',batch);
+  return {ok:true,asignados:done,rechazados:rejected};
  }
  case 'listarAgenda':return {ok:true,eventos:await items(s,'Agenda')};
  case 'guardarEvento':{

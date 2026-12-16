@@ -5,6 +5,7 @@
  *  - Eventos: precio, IVA y estado de facturación («pendiente de facturar»).
  *  - Pendientes: facturas sin pagar, ingresos independientes por cobrar y gastos independientes.
  *  - Inventario: códigos de estantería, códigos de control SUMAR / RESTAR y sesión de escaneo.
+ *  - Inventario (R37): máximo de unidades del material propio (sumar nunca lo pasa) y consumibles sin tope.
  *  - Cola de ajustes de stock (se agrupan lecturas y se envían de una vez a Google Sheets).
  *  - Geometría de las hojas de etiquetas.
  *
@@ -352,8 +353,37 @@ function newSession(opts={}){
  return {mode:opts.mode==='sumar'?'sumar':'restar',qty:QTY_CHOICES.includes(Number(opts.qty))?Number(opts.qty):1,oneShot:!!opts.oneShot,seq:0,lastCode:'',lastAt:0,log:[]};
 }
 const isLow=item=>{const min=Math.max(0,num(item?.minimo));return min>0&&Math.max(0,num(item?.cantidad))<=min;};
+
+/* ---------- Inventario: material propio (con máximo) y consumible (sin tope) (R37) ---------- */
+/* El material propio (altavoces, truss, cables…) siempre es el mismo: lo que tienes es el MÁXIMO y sumar nunca pasa de ahí.
+   Un consumible (automáticos, cinta, fusibles…) no tiene tope porque se puede comprar más. Un artículo anterior a la R37
+   (sin esos campos) tampoco lo tiene: sigue funcionando exactamente como hasta ahora hasta que se le indique un máximo. */
+const stockMax=item=>truthy(item?.consumible)?0:Math.max(0,round3(num(item?.maximo)));   // 0 = sin tope
+const hasMax=item=>stockMax(item)>0;
+// Unidades que están fuera del almacén (en un evento, prestadas…): las que faltan hasta el máximo.
+const unitsOut=item=>{const max=stockMax(item);return max>0?Math.max(0,round3(max-Math.max(0,num(item?.cantidad)))):0;};
+// Comprueba las existencias de un artículo antes de guardarlo. Devuelve el texto del problema o una cadena vacía.
+function stockProblem(item){
+ if(truthy(item?.consumible))return '';
+ const max=round3(num(item?.maximo)),qty=Math.max(0,round3(num(item?.cantidad)));
+ const own=item?.consumible!==undefined&&item?.consumible!==null&&item?.consumible!=='';          // marcado expresamente como material propio
+ if(own&&!(max>0))return 'Indica cuántas unidades tienes en total (el máximo).';
+ if(max>0&&qty>max)return 'La cantidad ('+qty+') no puede superar el máximo ('+max+'). Si has comprado más, sube también el máximo.';
+ return '';
+}
+// Qué se propone para un artículo nuevo: consumible solo si ya hay material de ese tipo y todo él es consumible; en cualquier otro caso, material propio.
+function defaultStockKind(items,category){
+ const key=text(category||'Otros').toLowerCase();
+ const same=(items||[]).filter(i=>text(i?.categoria||'Otros').toLowerCase()===key);
+ return same.length&&same.every(i=>truthy(i?.consumible))?'consumible':'propio';
+}
+// Cambios que se aplican al marcar varios artículos de una vez: «propio» fija el máximo en lo que hay ahora (o el que ya tenían, si es mayor); «consumible» quita el tope.
+function limitPatch(item,kind){
+ if(kind==='consumible')return {consumible:true};
+ return {consumible:false,maximo:Math.max(1,stockMax(item),Math.max(0,round3(num(item?.cantidad))))};
+}
 /* Aplica una lectura. NO modifica `items`: devuelve la nueva sesión y el efecto para que la interfaz actualice la lista.
-   effect.kind: 'ignored' · 'mode' · 'unknown' · 'blocked' (sin stock que restar) · 'delta'. */
+   effect.kind: 'ignored' · 'mode' · 'unknown' · 'blocked' (reason 'vacio': sin stock que restar · 'maximo': ya están todas las unidades) · 'delta'. */
 function applyScan(session,raw,items,now,opts={}){
  const code=normalizeScan(raw);
  if(!code)return {session,effect:{kind:'ignored',reason:'vacío'}};
@@ -365,14 +395,14 @@ function applyScan(session,raw,items,now,opts={}){
  if(control)return {session:{...base,mode:control},effect:{kind:'mode',mode:control,code}};
  const item=findItemByCode(items,code);
  if(!item)return {session:base,effect:{kind:'unknown',code}};
- const before=Math.max(0,num(item.cantidad)),requested=(session.mode==='sumar'?1:-1)*session.qty;
- const after=Math.max(0,round3(before+requested)),delta=round3(after-before);
- if(delta===0)return {session:base,effect:{kind:'blocked',item,code,before,mode:session.mode,requested}};
+ const requested=(session.mode==='sumar'?1:-1)*session.qty;
+ const step=applyDelta(item,requested),before=step.before,after=step.after,delta=step.applied,max=step.max;
+ if(delta===0)return {session:base,effect:{kind:'blocked',reason:requested>0?'maximo':'vacio',item,code,before,max,mode:session.mode,requested}};
  const seq=session.seq+1;
  const entry={n:seq,id:text(item.id),code,name:text(item.articulo),delta,before,after,at:time,undone:false};
  const next={...base,seq,log:[entry,...session.log].slice(0,200),mode:session.oneShot?'restar':session.mode};
  const unit=text(item.unidad)||'unidades';
- return {session:next,effect:{kind:'delta',item,code,delta,requested,before,after,unit,low:isLow({...item,cantidad:after}),out:after===0,partial:delta!==requested,entry}};
+ return {session:next,effect:{kind:'delta',item,code,delta,requested,before,after,unit,low:isLow({...item,cantidad:after}),out:after===0,partial:delta!==requested,capped:step.capped,max,full:max>0&&after>=max,entry}};
 }
 // Deshace una lectura concreta del registro: devuelve el ajuste inverso que hay que aplicar al stock.
 function undoEntry(session,n){
@@ -395,9 +425,13 @@ function queueSubtract(queue,sent){
  for(const s of sent||[])next=queueAdd(next,s.id,-s.delta);
  return next;
 }
+// Cambia el stock de un artículo: nunca baja de 0 y, si es material propio, sumar nunca pasa del máximo (lo que ya hubiera de más se deja como está).
 function applyDelta(item,delta){
- const before=Math.max(0,num(item?.cantidad)),after=Math.max(0,round3(before+delta));
- return {before,after,applied:round3(after-before)};
+ const before=Math.max(0,num(item?.cantidad)),max=stockMax(item);
+ let after=Math.max(0,round3(before+delta));
+ const capped=delta>0&&max>0&&after>Math.max(before,max);
+ if(capped)after=Math.max(before,max);
+ return {before,after,applied:round3(after-before),max,capped};
 }
 
 /* ---------- Etiquetas ---------- */
@@ -526,7 +560,7 @@ root.CFR35Core=Object.freeze({
  DEFAULT_VAT,VAT_CHOICES,eventVat,eventMoney,isInvoiced,billingState,eventsToInvoice,eventsWithoutPrice,invoiceFromEvent,normalizeName,invoiceMatchesEvent,markInvoiced,
  isIssuedInvoice,unpaidInvoices,pendingIncomes,independentExpenses,pendingSummary,
  CODE_PREFIX,GENERIC_PREFIX,FALLBACK_PREFIX,CODE_ALPHABET,CODE_LENGTH,CONTROL_CODES,KINDS,typePrefix,kindOf,canon,normalizeScan,controlOf,isProductCode,displayCode,prefixOf,randomCode,newCode,findItemByCode,duplicateCodes,
- QTY_CHOICES,newSession,isLow,applyScan,undoEntry,queueAdd,queueEntries,queueSubtract,applyDelta,
+ QTY_CHOICES,newSession,isLow,stockMax,hasMax,unitsOut,stockProblem,defaultStockKind,limitPatch,applyScan,undoEntry,queueAdd,queueEntries,queueSubtract,applyDelta,
  LABEL_PRESETS,LABEL_NAME_PT,BAR_MODULE_MIN_MM,LABEL_QUIET_1D,MM_PER_PT,labelPreset,layoutLabels,labelParts,printOrder,groupState,toggleGroup,matrixRects,barRects,wrapText,fitSize
 });
 if(typeof module!=='undefined'&&module.exports)module.exports=root.CFR35Core;

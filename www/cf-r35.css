@@ -215,3 +215,26 @@ body.lightTheme .cfSelecting .cfR36Pick,body.lightTheme .cfSelecting .cfR36PickG
 .cfR36Act b{font-weight:900}
 .cfR36Act.primary{background:var(--yellow);border-color:var(--yellow);color:#111}
 .cfR36Act:disabled{opacity:.45;cursor:default}
+
+/* ---- R37: material propio (con máximo) o consumible, y foto de la etiqueta ---- */
+.cfR37Kind{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cfR37Kind button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:58px;margin:0;padding:8px 6px;border:2px solid var(--line);border-radius:12px;background:transparent;color:var(--white);font-weight:900;font-size:13px;line-height:1.2;text-align:center;cursor:pointer}
+.cfR37Kind button small{font-weight:600;font-size:11px;line-height:1.25;opacity:.85}
+.cfR37Kind button.active{border-color:var(--yellow);background:rgba(255,223,24,.12)}
+.cfR37MaxRow{display:grid;gap:4px;margin-top:8px}
+.cfR37MaxRow[hidden],.cfR37Diag[hidden]{display:none!important}
+.cfR37StockNote{display:block;margin-top:6px;line-height:1.4}
+/* Lo que se ve bajo el nombre en la lista: «🔒 máx. 4 · 1 fuera» / «🔒 máx. 4 · completo» / «🛒 consumible». */
+.cfR37Stock{display:inline-block;margin:4px 0 0;padding:2px 9px;border:1px solid var(--line);border-radius:999px;font-size:11px;font-weight:800;line-height:1.35;color:var(--muted)}
+.cfR37Stock.own{color:var(--white)}
+.cfR37Stock[data-out]{color:#ffc86b;border-color:#ffc86b}
+.cfR37SelBtns2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cfR37Act{flex-direction:row;gap:6px;min-height:44px;font-size:12px}
+.cfR37Act .cfR36Ico{font-size:18px}
+.cfR37PhotoBtn{width:100%;justify-content:center;text-align:center;min-height:50px;margin:2px 0}
+.cfR37PhotoBtn.primary{background:var(--yellow);border-color:var(--yellow);color:#111}
+.cfR37Diag{overflow-wrap:anywhere;font-size:11px;line-height:1.4;user-select:text;-webkit-user-select:text}
+body.lightTheme .cfR37Kind button{color:#111820}
+body.lightTheme .cfR37Kind button.active{border-color:#7a5d00;background:rgba(255,223,24,.28)}
+body.lightTheme .cfR37Stock.own{color:#111820}
+body.lightTheme .cfR37Stock[data-out]{color:#8a5a00;border-color:#8a5a00}
